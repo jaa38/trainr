@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +16,7 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { supabase } from '@/lib/supabase';
@@ -184,7 +186,12 @@ function formatMoney(amount: number, currency: string) {
 
 export default function ScheduleScreen() {
   const { user } = useAuth();
-  const { colors, spacing } = useTrainrTheme();
+  const { colors, spacing, mode } = useTrainrTheme();
+
+  const appIcon =
+    mode === 'dark'
+      ? require('../../../../assets/images/icons/darkModeAppIcon.png')
+      : require('../../../../assets/images/icons/lightModeAppIcon.png');
 
   const [now, setNow] = useState(() => new Date());
   const [activeView, setActiveView] = useState<ScheduleView>('Upcoming');
@@ -989,9 +996,10 @@ export default function ScheduleScreen() {
     >
       <ScrollView
         contentContainerStyle={{
-          padding: spacing.lg,
+          paddingHorizontal: spacing.lg,
+          paddingTop: spacing.lg,
           paddingBottom: spacing.xxxl,
-          gap: spacing.lg,
+          gap: spacing.xl,
         }}
         refreshControl={
           <RefreshControl
@@ -1002,13 +1010,61 @@ export default function ScheduleScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Screen heading */}
-        <View style={{ gap: spacing.sm }}>
-          <AppText variant="caption" color={colors.brand.red}>
-            TRAINER WORKSPACE
+        {/* Header */}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="h1" color={colors.text.primary}>
+              TRAINR
+            </AppText>
+
+            <AppText
+              variant="caption"
+              color={colors.text.tertiary}
+              style={{ letterSpacing: 1.2 }}
+            >
+              TRAINER WORKSPACE
+            </AppText>
+          </View>
+
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+            }}
+          >
+            <NotificationBell />
+
+            <Image
+              source={appIcon}
+              accessibilityLabel="TRAINR app icon"
+              resizeMode="contain"
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 12,
+              }}
+            />
+          </View>
+        </View>
+
+        {/* Schedule Welcome */}
+        <View style={{ gap: spacing.xs }}>
+          <AppText
+            variant="caption"
+            color={colors.brand.red}
+            style={{ letterSpacing: 1.4 }}
+          >
+            YOUR BUSINESS. YOUR IMPACT.
           </AppText>
 
-          <AppText variant="displayLarge" color={colors.text.primary}>
+          <AppText variant="displayMedium" color={colors.text.primary}>
             SCHEDULE.
           </AppText>
 
@@ -1017,34 +1073,45 @@ export default function ScheduleScreen() {
           </AppText>
         </View>
 
-        {/* Schedule tabs */}
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        {/* Schedule Tabs */}
+        <View
+          accessibilityRole="tablist"
+          style={{
+            flexDirection: 'row',
+            padding: spacing.xs,
+            gap: spacing.xs,
+            borderRadius: 999,
+            backgroundColor: colors.background.secondary,
+            zIndex: 20,
+            elevation: 20,
+          }}
+        >
           {views.map((view) => {
             const selected = activeView === view;
 
             return (
               <Pressable
                 key={view}
-                accessibilityRole="button"
+                accessibilityRole="tab"
                 accessibilityState={{ selected }}
+                accessibilityLabel={`${view} tab`}
                 onPress={() => setActiveView(view)}
                 style={{
                   flex: 1,
+                  minHeight: 48,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  paddingHorizontal: spacing.xs,
                   paddingVertical: spacing.md,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: selected ? colors.brand.red : colors.border.default,
+                  borderRadius: 999,
                   backgroundColor: selected
-                    ? colors.brand.red
-                    : colors.background.secondary,
+                    ? colors.surface.default
+                    : 'transparent',
                 }}
               >
                 <AppText
-                  variant="caption"
-                  color={selected ? '#FFFFFF' : colors.text.secondary}
+                  variant="label"
+                  weight="600"
+                  color={selected ? colors.brand.red : colors.text.secondary}
                 >
                   {view}
                 </AppText>

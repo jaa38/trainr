@@ -189,59 +189,40 @@ export default function TrainerProfileScreen() {
             PROFESSIONAL DETAILS.
           </AppText>
 
-          {profileSections.map((section) => {
-            const isAvailable = 'route' in section;
-
-            return (
-              <Pressable
-                key={section.title}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${section.title}`}
-                accessibilityState={{ disabled: !isAvailable }}
-                disabled={!isAvailable}
-                onPress={() => {
-                  if (isAvailable) {
-                    router.push(section.route as never);
-                  }
-                }}
-                style={({ pressed }) => ({
-                  padding: spacing.lg,
-                  gap: spacing.xs,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: colors.border.default,
-                  backgroundColor: colors.background.secondary,
-                  opacity: !isAvailable ? 0.6 : pressed ? 0.75 : 1,
-                })}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <AppText variant="h3" color={colors.text.primary}>
-                    {section.title}
-                  </AppText>
-
-                  {isAvailable ? (
-                    <ArrowRight size={20} color={colors.text.secondary} />
-                  ) : null}
-                </View>
+          {profileSections.map((section) => (
+            <Pressable
+              key={section.route}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${section.title}`}
+              onPress={() => router.push(section.route)}
+              style={({ pressed }) => ({
+                minHeight: 76,
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: spacing.lg,
+                gap: spacing.md,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+                backgroundColor: colors.background.secondary,
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
+              {/* Card Content */}
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  {section.title}
+                </AppText>
 
                 <AppText variant="bodySmall" color={colors.text.secondary}>
                   {section.description}
                 </AppText>
+              </View>
 
-                {!isAvailable ? (
-                  <AppText variant="caption" color={colors.text.tertiary}>
-                    Coming next
-                  </AppText>
-                ) : null}
-              </Pressable>
-            );
-          })}
+              {/* Right-aligned Arrow */}
+              <ArrowRight size={20} color={colors.text.secondary} />
+            </Pressable>
+          ))}
         </View>
 
         {/* Trainer Workspace */}

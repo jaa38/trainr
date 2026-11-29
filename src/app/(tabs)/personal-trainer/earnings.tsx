@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 import { AppText } from '@/components/AppText';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import {
   TRAINER_EARNINGS_QUERY_ENABLED,
   useTrainerEarnings,
@@ -336,6 +337,11 @@ function EarningsTrendChart({
 export default function EarningsScreen() {
   const { colors, spacing, mode } = useTrainrTheme();
 
+  const appIcon =
+    mode === 'dark'
+      ? require('../../../../assets/images/icons/darkModeAppIcon.png')
+      : require('../../../../assets/images/icons/lightModeAppIcon.png');
+
   const [activeView, setActiveView] = useState<EarningsView>('Overview');
   const [selectedPeriod, setSelectedPeriod] = useState<EarningsPeriod>('this_month');
   const [transactionStatus, setTransactionStatus] =
@@ -491,7 +497,7 @@ export default function EarningsScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: spacing.lg,
-          paddingTop: spacing.md,
+          paddingTop: spacing.lg,
           paddingBottom: spacing.xxxl * 2,
           gap: spacing.xl,
         }}
@@ -507,7 +513,27 @@ export default function EarningsScreen() {
         }
       >
         {/* HEADER */}
-        <View style={{ gap: spacing.sm }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="h1" color={colors.text.primary}>
+              TRAINR
+            </AppText>
+
+            <AppText
+              variant="caption"
+              color={colors.text.tertiary}
+              style={{ letterSpacing: 1.2 }}
+            >
+              TRAINER WORKSPACE
+            </AppText>
+          </View>
+
           <View
             style={{
               flexDirection: 'row',
@@ -515,28 +541,36 @@ export default function EarningsScreen() {
               gap: spacing.sm,
             }}
           >
-            <View
-              accessible={false}
+            <NotificationBell />
+
+            <Image
+              source={appIcon}
+              accessibilityLabel="TRAINR app icon"
+              resizeMode="contain"
               style={{
-                width: 7,
-                height: 7,
-                borderRadius: 4,
-                backgroundColor: colors.brand.red,
+                width: 52,
+                height: 52,
+                borderRadius: 12,
               }}
             />
-
-            <SectionLabel color={colors.brand.red}>TRAINER WORKSPACE</SectionLabel>
           </View>
+        </View>
 
-          <AppText variant="displayLarge" color={colors.text.primary}>
+        {/* EARNINGS WELCOME */}
+        <View style={{ gap: spacing.xs }}>
+          <AppText
+            variant="caption"
+            color={colors.brand.red}
+            style={{ letterSpacing: 1.4 }}
+          >
+            YOUR BUSINESS. YOUR IMPACT.
+          </AppText>
+
+          <AppText variant="displayMedium" color={colors.text.primary}>
             EARNINGS.
           </AppText>
 
-          <AppText
-            variant="body"
-            color={colors.text.secondary}
-            style={{ maxWidth: 340, lineHeight: 26 }}
-          >
+          <AppText variant="body" color={colors.text.secondary}>
             Your training business, financial performance and payouts.
           </AppText>
         </View>
@@ -679,13 +713,15 @@ export default function EarningsScreen() {
         {/* OVERVIEW / TRANSACTIONS */}
         <View style={{ gap: spacing.md }}>
           <View
+            accessibilityRole="tablist"
             style={{
               flexDirection: 'row',
-              padding: 4,
-              borderRadius: 14,
+              padding: spacing.xs,
+              gap: spacing.xs,
+              borderRadius: 999,
               backgroundColor: colors.background.secondary,
-              borderWidth: 1,
-              borderColor: colors.border.default,
+              zIndex: 20,
+              elevation: 20,
             }}
           >
             {(['Overview', 'Transactions'] as const).map((view) => {
@@ -694,23 +730,26 @@ export default function EarningsScreen() {
               return (
                 <Pressable
                   key={view}
-                  accessibilityRole="button"
-                  accessibilityLabel={view}
-                  accessibilityHint={`Shows the ${view.toLowerCase()} section`}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`${view} tab`}
                   accessibilityState={{ selected }}
                   onPress={() => setActiveView(view)}
                   style={{
                     flex: 1,
+                    minHeight: 48,
                     alignItems: 'center',
                     justifyContent: 'center',
                     paddingVertical: spacing.md,
-                    borderRadius: 11,
-                    backgroundColor: selected ? colors.brand.red : 'transparent',
+                    borderRadius: 999,
+                    backgroundColor: selected
+                      ? colors.surface.default
+                      : 'transparent',
                   }}
                 >
                   <AppText
-                    variant="button"
-                    color={selected ? '#FFFFFF' : colors.text.secondary}
+                    variant="label"
+                    weight="600"
+                    color={selected ? colors.brand.red : colors.text.secondary}
                   >
                     {view}
                   </AppText>
