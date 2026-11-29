@@ -119,6 +119,32 @@ describe('Fitness Goals service', () => {
       });
     });
 
+    it("scopes fitness goals to a Trainer's authenticated account", async () => {
+      const trainerUser = {
+        ...mockUser,
+        id: 'trainer-123',
+      };
+      const trainerGoal = {
+        ...mockGoal,
+        user_id: trainerUser.id,
+      };
+      const query = createQuery({
+        data: [trainerGoal],
+        error: null,
+      });
+
+      mockedGetUser.mockResolvedValue({
+        data: { user: trainerUser },
+        error: null,
+      } as never);
+      queueQueries(query);
+
+      await expect(getFitnessGoals()).resolves.toEqual([trainerGoal]);
+
+      expect(query.eq).toHaveBeenCalledWith('user_id', trainerUser.id);
+      expect(query.eq).not.toHaveBeenCalledWith('user_id', mockUser.id);
+    });
+
     it('filters goals by status', async () => {
       const query = createQuery({
         data: [mockGoal],

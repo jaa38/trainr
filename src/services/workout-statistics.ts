@@ -112,9 +112,7 @@ export function calculatePersonalWorkoutStatistics(
     .map((workout) => workout.duration_seconds)
     .filter(
       (duration): duration is number =>
-        typeof duration === 'number' &&
-        Number.isFinite(duration) &&
-        duration >= 0,
+        typeof duration === 'number' && Number.isInteger(duration) && duration >= 0,
     );
 
   const recordedDurationSeconds =

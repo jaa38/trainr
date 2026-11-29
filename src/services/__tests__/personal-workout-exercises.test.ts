@@ -3,15 +3,10 @@ import { supabase } from '@/lib/supabase';
 import {
   createWorkoutExercise,
   deleteWorkoutExercise,
-  getPersonalWorkoutDetails,
   updateWorkoutExercise,
 } from '../personal-workout-exercises';
 
-import type {
-  PersonalWorkout,
-  WorkoutExercise,
-  WorkoutSet,
-} from '@/types/personal-workouts';
+import type { PersonalWorkout, WorkoutExercise } from '@/types/personal-workouts';
 
 jest.mock('@/lib/supabase', () => ({
   supabase: {
@@ -56,20 +51,6 @@ const mockWorkoutExercise: WorkoutExercise = {
   exercise_order: 0,
   notes: null,
   created_at: '2026-11-24T09:00:00.000Z',
-};
-
-const mockSet: WorkoutSet = {
-  id: 'set-123',
-  workout_exercise_id: 'workout-exercise-123',
-  set_number: 1,
-  repetitions: 10,
-  weight: 40,
-  weight_unit: 'kg',
-  duration_seconds: null,
-  distance: null,
-  distance_unit: null,
-  notes: null,
-  created_at: '2026-11-24T09:05:00.000Z',
 };
 
 type QueryResponse = {
@@ -171,6 +152,11 @@ describe('Personal Workout Exercises service', () => {
         error: null,
       });
 
+      const personalExerciseQuery = createQuery({
+        data: { id: 'personal-exercise-123' },
+        error: null,
+      });
+
       const insertQuery = createQuery({
         data: {
           ...mockWorkoutExercise,
@@ -180,7 +166,7 @@ describe('Personal Workout Exercises service', () => {
         error: null,
       });
 
-      queueQueries(workoutQuery, insertQuery);
+      queueQueries(workoutQuery, personalExerciseQuery, insertQuery);
 
       await expect(
         createWorkoutExercise({
@@ -190,6 +176,56 @@ describe('Personal Workout Exercises service', () => {
       ).resolves.toMatchObject({
         personal_exercise_id: 'personal-exercise-123',
       });
+    });
+
+    it('rejects a personal exercise not owned by the authenticated user', async () => {
+      const workoutQuery = createQuery({
+        data: { id: mockWorkout.id },
+        error: null,
+      });
+
+      const personalExerciseQuery = createQuery({
+        data: null,
+        error: null,
+      });
+
+      queueQueries(workoutQuery, personalExerciseQuery);
+
+      await expect(
+        createWorkoutExercise({
+          workout_id: 'workout-123',
+          personal_exercise_id: 'another-users-exercise',
+        }),
+      ).rejects.toThrow('Personal exercise not found.');
+
+      expect(mockedFrom).toHaveBeenCalledTimes(2);
+      expect(mockedFrom).toHaveBeenNthCalledWith(1, 'workouts');
+      expect(mockedFrom).toHaveBeenNthCalledWith(2, 'personal_exercises');
+    });
+
+    it('rejects an archived personal exercise when adding it to a workout', async () => {
+      const workoutQuery = createQuery({
+        data: { id: mockWorkout.id, status: 'draft' },
+        error: null,
+      });
+
+      // The active-exercise ownership query excludes archived records.
+      const archivedExerciseQuery = createQuery({
+        data: null,
+        error: null,
+      });
+
+      queueQueries(workoutQuery, archivedExerciseQuery);
+
+      await expect(
+        createWorkoutExercise({
+          workout_id: 'workout-123',
+          personal_exercise_id: 'archived-exercise-123',
+        }),
+      ).rejects.toThrow('Personal exercise not found.');
+
+      expect(mockedFrom).toHaveBeenCalledTimes(2);
+      expect(mockedFrom).toHaveBeenNthCalledWith(2, 'personal_exercises');
     });
 
     it('rejects when neither exercise reference is provided', async () => {

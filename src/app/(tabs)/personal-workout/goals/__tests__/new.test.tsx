@@ -5,10 +5,43 @@ import { createFitnessGoal } from '@/services/fitness-goals';
 import { getExercises } from '@/services/exercises';
 import { getPersonalExercises } from '@/services/personal-exercises';
 import { TrainrThemeProvider } from '@/theme/ThemeProvider';
+import { router } from 'expo-router';
+import NewFitnessGoalScreen from '../new';
 
 jest.mock('lucide-react-native', () => ({
   ArrowLeft: jest.fn(() => null),
 }));
+
+jest.mock('@react-native-community/datetimepicker', () => {
+  const mockReact = jest.requireActual('react');
+  const mockReactNative = jest.requireActual('react-native');
+
+  return function MockDateTimePicker({
+    onChange,
+    minimumDate,
+  }: {
+    onChange: (event: { type: string }, date?: Date) => void;
+    minimumDate?: Date;
+  }) {
+    const selectedDate = minimumDate
+      ? new Date(2026, 10, 10, 12)
+      : new Date(2026, 10, 20, 12);
+
+    return mockReact.createElement(
+      mockReactNative.Pressable,
+      {
+        accessibilityRole: 'button',
+        accessibilityLabel: 'Mock date picker',
+        onPress: () => onChange({ type: 'set' }, selectedDate),
+      },
+      mockReact.createElement(
+        mockReactNative.Text,
+        null,
+        'Select mock date',
+      ),
+    );
+  };
+});
 
 jest.mock('expo-router', () => ({
   router: {
@@ -29,8 +62,6 @@ jest.mock('@/services/personal-exercises', () => ({
   getPersonalExercises: jest.fn(),
 }));
 
-import { router } from 'expo-router';
-import NewFitnessGoalScreen from '../new';
 
 const mockedCreateGoal = jest.mocked(createFitnessGoal);
 const mockedGetExercises = jest.mocked(getExercises);
@@ -107,8 +138,8 @@ describe('New Fitness Goal screen', () => {
     expect(getByText('Create a goal')).toBeTruthy();
     expect(getByLabelText('Goal name')).toBeTruthy();
     expect(getByLabelText('Target value')).toBeTruthy();
-    expect(getByLabelText('Start date')).toBeTruthy();
-    expect(getByLabelText('Target date (optional)')).toBeTruthy();
+    expect(getByRole('button', { name: /Choose start date/ })).toBeTruthy();
+    expect(getByRole('button', { name: 'Choose target date' })).toBeTruthy();
 
     for (const type of [
       'Workout frequency',
@@ -255,15 +286,37 @@ describe('New Fitness Goal screen', () => {
   });
 
   it('rejects a target date before the start date', async () => {
-    const { getByLabelText, getByRole, getByText } = await renderScreen();
+    const { getByLabelText, getByRole, getByText, queryByRole } =
+      await renderScreen();
 
     await fireEvent.changeText(getByLabelText('Goal name'), 'Weekly workouts');
     await fireEvent.changeText(getByLabelText('Target value'), '4');
-    await fireEvent.changeText(getByLabelText('Start date'), '2026-11-20');
-    await fireEvent.changeText(getByLabelText('Target date (optional)'), '2026-11-10');
+
+    await fireEvent.press(
+      getByRole('button', { name: /Choose start date/ }),
+    );
+    await fireEvent.press(getByRole('button', { name: 'Mock date picker' }));
+
+    const startDoneButton = queryByRole('button', { name: 'Done' });
+    if (startDoneButton) {
+      await fireEvent.press(startDoneButton);
+    }
+
+    await fireEvent.press(
+      getByRole('button', { name: 'Choose target date' }),
+    );
+    await fireEvent.press(getByRole('button', { name: 'Mock date picker' }));
+
+    const targetDoneButton = queryByRole('button', { name: 'Done' });
+    if (targetDoneButton) {
+      await fireEvent.press(targetDoneButton);
+    }
+
     await fireEvent.press(getByRole('button', { name: 'Create goal' }));
 
-    expect(getByText('Target date cannot be before the start date.')).toBeTruthy();
+    expect(
+      getByText('Target date cannot be before the start date.'),
+    ).toBeTruthy();
     expect(mockedCreateGoal).not.toHaveBeenCalled();
   });
 

@@ -4,6 +4,7 @@ import {
   getPersonalRecordById,
   getPersonalRecords,
   getPersonalRecordsByExercise,
+  getPersonalRecordsWithExerciseNames,
 } from '../personal-records';
 
 import type { PersonalRecord } from '@/types/personal-workouts';
@@ -53,7 +54,7 @@ function createQuery(response: QueryResponse) {
 
   const chain = jest.fn(() => query);
 
-  ['select', 'eq', 'order', 'range'].forEach((method) => {
+  ['select', 'eq', 'in', 'order', 'range'].forEach((method) => {
     query[method] = chain;
   });
 
@@ -222,6 +223,100 @@ describe('Personal Records service', () => {
       await expect(getPersonalRecords()).rejects.toThrow(
         'Unable to load your personal records. Please try again.',
       );
+    });
+  });
+
+  describe('getPersonalRecordsWithExerciseNames', () => {
+    it('resolves names for shared exercises', async () => {
+      const recordsQuery = createQuery({
+        data: [mockRecord],
+        error: null,
+      });
+
+      const sharedQuery = createQuery({
+        data: [{ id: 'exercise-123', name: 'Bench Press' }],
+        error: null,
+      });
+
+      queueQueries(recordsQuery, sharedQuery);
+
+      await expect(getPersonalRecordsWithExerciseNames()).resolves.toEqual([
+        {
+          ...mockRecord,
+          exercise_name: 'Bench Press',
+        },
+      ]);
+
+      expect(mockedFrom).toHaveBeenNthCalledWith(1, 'personal_records');
+      expect(mockedFrom).toHaveBeenNthCalledWith(2, 'exercises');
+      expect(sharedQuery.in).toHaveBeenCalledWith('id', ['exercise-123']);
+    });
+
+    it('resolves names for the authenticated user’s personal exercises', async () => {
+      const personalRecord = {
+        ...mockRecord,
+        exercise_id: null,
+        personal_exercise_id: 'personal-exercise-123',
+      };
+
+      const recordsQuery = createQuery({
+        data: [personalRecord],
+        error: null,
+      });
+
+      const personalQuery = createQuery({
+        data: [{ id: 'personal-exercise-123', name: 'My Custom Press' }],
+        error: null,
+      });
+
+      queueQueries(recordsQuery, personalQuery);
+
+      await expect(getPersonalRecordsWithExerciseNames()).resolves.toEqual([
+        {
+          ...personalRecord,
+          exercise_name: 'My Custom Press',
+        },
+      ]);
+
+      expect(mockedFrom).toHaveBeenNthCalledWith(2, 'personal_exercises');
+      expect(personalQuery.eq).toHaveBeenCalledWith('user_id', mockUser.id);
+      expect(personalQuery.in).toHaveBeenCalledWith('id', [
+        'personal-exercise-123',
+      ]);
+    });
+
+    it('uses a fallback when an exercise name cannot be resolved', async () => {
+      const recordsQuery = createQuery({
+        data: [mockRecord],
+        error: null,
+      });
+
+      const sharedQuery = createQuery({
+        data: [],
+        error: null,
+      });
+
+      queueQueries(recordsQuery, sharedQuery);
+
+      await expect(getPersonalRecordsWithExerciseNames()).resolves.toEqual([
+        {
+          ...mockRecord,
+          exercise_name: 'Exercise',
+        },
+      ]);
+    });
+
+    it('returns an empty array without querying exercises when no records exist', async () => {
+      const recordsQuery = createQuery({
+        data: [],
+        error: null,
+      });
+
+      queueQueries(recordsQuery);
+
+      await expect(getPersonalRecordsWithExerciseNames()).resolves.toEqual([]);
+
+      expect(mockedFrom).toHaveBeenCalledTimes(1);
     });
   });
 

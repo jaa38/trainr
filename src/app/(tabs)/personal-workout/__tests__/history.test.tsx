@@ -1,12 +1,13 @@
-import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import PersonalWorkoutOverviewScreen from '../index';
 
 import { getFitnessGoals } from '@/services/fitness-goals';
-import { getPersonalRecords } from '@/services/personal-records';
+import { getPersonalRecordsWithExerciseNames } from '@/services/personal-records';
 import { getPersonalWorkoutHistory } from '@/services/personal-workouts';
 import { TrainrThemeProvider } from '@/theme/ThemeProvider';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { PersonalWorkout } from '@/types/personal-workouts';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 jest.mock('lucide-react-native', () => ({
   Activity: jest.fn(() => null),
@@ -19,8 +20,9 @@ jest.mock('lucide-react-native', () => ({
 }));
 
 jest.mock('@react-native-community/datetimepicker', () => {
-  const React = require('react');
-  const { Pressable, Text } = require('react-native');
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { Pressable, Text } =
+    jest.requireActual<typeof import('react-native')>('react-native');
 
   return function MockDateTimePicker({
     onChange,
@@ -46,7 +48,7 @@ jest.mock('@react-native-community/datetimepicker', () => {
 });
 
 jest.mock('expo-router', () => {
-  const React = require('react');
+  const React = jest.requireActual<typeof import('react')>('react');
 
   return {
     router: {
@@ -64,18 +66,16 @@ jest.mock('@/services/fitness-goals', () => ({
 
 jest.mock('@/services/personal-records', () => ({
   getPersonalRecords: jest.fn(),
+  getPersonalRecordsWithExerciseNames: jest.fn(),
 }));
 
 jest.mock('@/services/personal-workouts', () => ({
   getPersonalWorkoutHistory: jest.fn(),
 }));
 
-import { router } from 'expo-router';
-import PersonalWorkoutOverviewScreen from '../index';
-
 const mockedGetHistory = jest.mocked(getPersonalWorkoutHistory);
 const mockedGetGoals = jest.mocked(getFitnessGoals);
-const mockedGetRecords = jest.mocked(getPersonalRecords);
+const mockedGetRecords = jest.mocked(getPersonalRecordsWithExerciseNames);
 const mockedPush = jest.mocked(router.push);
 
 const workout: PersonalWorkout = {
@@ -245,14 +245,31 @@ describe('Personal Workout History screen', () => {
       workout_name: `Workout ${index + 1}`,
     }));
 
-    mockedGetHistory.mockResolvedValueOnce(firstPage);
-    mockedGetHistory.mockResolvedValueOnce([
-      {
-        ...workout,
-        id: 'workout-21',
-        workout_name: 'Workout 21',
-      },
-    ]);
+    mockedGetHistory.mockImplementation(async (params) => {
+      if (!params) {
+        return [];
+      }
+
+      if (params.limit === 100) {
+        return [];
+      }
+
+      if (params.limit === 20 && params.offset === 0) {
+        return firstPage;
+      }
+
+      if (params.limit === 20 && params.offset === 20) {
+        return [
+          {
+            ...workout,
+            id: 'workout-21',
+            workout_name: 'Workout 21',
+          },
+        ];
+      }
+
+      return [];
+    });
 
     const { getByRole, getByText } = await renderScreen();
 

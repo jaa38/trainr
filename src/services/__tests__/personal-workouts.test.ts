@@ -209,6 +209,34 @@ describe('Personal Workouts service', () => {
       expect(query.range).toHaveBeenCalledWith(0, 19);
     });
 
+    it("scopes workout history to a Trainer's authenticated account", async () => {
+      const trainerUser = {
+        ...mockUser,
+        id: 'trainer-123',
+      };
+      const trainerWorkout = {
+        ...mockWorkout,
+        user_id: trainerUser.id,
+      };
+      const query = createQuery({
+        data: [trainerWorkout],
+        error: null,
+      });
+
+      mockedGetUser.mockResolvedValue({
+        data: { user: trainerUser },
+        error: null,
+      } as never);
+      queueQueries(query);
+
+      await expect(getPersonalWorkoutHistory()).resolves.toEqual([
+        trainerWorkout,
+      ]);
+
+      expect(query.eq).toHaveBeenCalledWith('user_id', trainerUser.id);
+      expect(query.eq).not.toHaveBeenCalledWith('user_id', mockUser.id);
+    });
+
     it('supports status filtering and pagination', async () => {
       const query = createQuery({
         data: [mockWorkout],

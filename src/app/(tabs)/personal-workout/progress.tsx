@@ -36,6 +36,7 @@ import {
   type FitnessMetricUnit,
   type FitnessProgress,
 } from '@/services/fitness-progress';
+import { getFitnessProgressChartRecords } from '@/utils/fitness-progress-chart';
 import { useTrainrTheme } from '@/theme';
 
 type MeasurementOption = {
@@ -86,55 +87,25 @@ function metricLabel(metric: FitnessMetricType) {
   return MEASUREMENTS.find((item) => item.value === metric)?.label ?? metric;
 }
 
-function convertMeasurementUnit(
-  value: number,
-  from: FitnessMetricUnit,
-  to: FitnessMetricUnit,
-): number {
-  if (from === to) return value;
-  if (from === 'kg' && to === 'lb') return value * 2.2046226218;
-  if (from === 'lb' && to === 'kg') return value / 2.2046226218;
-  if (from === 'cm' && to === 'in') return value / 2.54;
-  if (from === 'in' && to === 'cm') return value * 2.54;
-  return value;
-}
-
 function ProgressChart({
   records,
   period,
   displayUnit,
   colors,
   spacing,
+  referenceTime,
 }: {
   records: FitnessProgress[];
   period: ChartPeriod;
   displayUnit: FitnessMetricUnit | null;
   colors: ReturnType<typeof useTrainrTheme>['colors'];
   spacing: ReturnType<typeof useTrainrTheme>['spacing'];
+  referenceTime: number | null;
 }) {
   const [chartWidth, setChartWidth] = useState(0);
-  const selectedPeriod = PERIODS.find((item) => item.value === period);
-  const cutoff = selectedPeriod?.days
-    ? Date.now() - selectedPeriod.days * 24 * 60 * 60 * 1000
-    : null;
-
   const chartRecords = useMemo(
-    () =>
-      [...records]
-        .filter((record) => !cutoff || new Date(record.recorded_at).getTime() >= cutoff)
-        .map((record) => ({
-          ...record,
-          value:
-            displayUnit && record.unit !== displayUnit
-              ? convertMeasurementUnit(record.value, record.unit, displayUnit)
-              : record.value,
-        }))
-        .sort(
-          (a, b) =>
-            new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime(),
-        )
-        .slice(-30),
-    [records, cutoff, displayUnit],
+    () => getFitnessProgressChartRecords(records, period, displayUnit, referenceTime),
+    [records, period, displayUnit, referenceTime],
   );
 
   const chartHeight = 180;
@@ -177,8 +148,7 @@ function ProgressChart({
     y:
       chartHeight -
       verticalPadding -
-      ((record.value - minValue) / valueRange) *
-        (chartHeight - verticalPadding * 2),
+      ((record.value - minValue) / valueRange) * (chartHeight - verticalPadding * 2),
   }));
 
   const linePath = points
@@ -191,8 +161,7 @@ function ProgressChart({
         <>
           <Svg width={chartWidth} height={chartHeight}>
             {[0, 0.5, 1].map((position) => {
-              const y =
-                verticalPadding + position * (chartHeight - verticalPadding * 2);
+              const y = verticalPadding + position * (chartHeight - verticalPadding * 2);
 
               return (
                 <Line
@@ -253,18 +222,17 @@ export default function PersonalProgressScreen() {
   const insets = useSafeAreaInsets();
 
   const [records, setRecords] = useState<FitnessProgress[]>([]);
+  const [referenceTime, setReferenceTime] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [selectedMetric, setSelectedMetric] =
-    useState<FitnessMetricType>('body_weight');
+  const [selectedMetric, setSelectedMetric] = useState<FitnessMetricType>('body_weight');
   const [period, setPeriod] = useState<ChartPeriod>('30d');
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<FitnessProgress | null>(null);
-  const [metricType, setMetricType] =
-    useState<FitnessMetricType>('body_weight');
+  const [metricType, setMetricType] = useState<FitnessMetricType>('body_weight');
   const [value, setValue] = useState('');
   const [unit, setUnit] = useState<FitnessMetricUnit>('kg');
   const [recordedDate, setRecordedDate] = useState(toDateInput(new Date()));
@@ -272,6 +240,8 @@ export default function PersonalProgressScreen() {
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const loadProgress = useCallback(async () => {
+    setReferenceTime(Date.now());
+
     if (!user?.id) {
       setErrorMessage('Please sign in to view your fitness progress.');
       setIsLoading(false);
@@ -285,9 +255,7 @@ export default function PersonalProgressScreen() {
       setRecords(await getFitnessProgress());
     } catch (error) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Unable to load your fitness progress.',
+        error instanceof Error ? error.message : 'Unable to load your fitness progress.',
       );
     } finally {
       setIsLoading(false);
@@ -504,9 +472,7 @@ export default function PersonalProgressScreen() {
                         paddingVertical: spacing.sm,
                         borderRadius: 20,
                         borderWidth: 1,
-                        borderColor: selected
-                          ? colors.brand.red
-                          : colors.border.default,
+                        borderColor: selected ? colors.brand.red : colors.border.default,
                         backgroundColor: selected
                           ? colors.brand.red
                           : colors.background.secondary,
@@ -530,7 +496,13 @@ export default function PersonalProgressScreen() {
               </AppText>
               {latestRecord ? (
                 <>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'baseline',
+                      gap: spacing.sm,
+                    }}
+                  >
                     <AppText variant="displayLarge" color={colors.text.primary}>
                       {latestRecord.value}
                     </AppText>
@@ -548,7 +520,8 @@ export default function PersonalProgressScreen() {
                     No measurement yet
                   </AppText>
                   <AppText variant="bodySmall" color={colors.text.secondary}>
-                    Record your first {metricLabel(selectedMetric).toLowerCase()} measurement to start tracking.
+                    Record your first {metricLabel(selectedMetric).toLowerCase()}{' '}
+                    measurement to start tracking.
                   </AppText>
                 </View>
               )}
@@ -560,7 +533,8 @@ export default function PersonalProgressScreen() {
                   PROGRESS TREND
                 </AppText>
                 <AppText variant="bodySmall" color={colors.text.secondary}>
-                  Measurements are shown in their recorded units. Select a period to review your history.
+                  Historical measurements are converted to your latest recorded unit for
+                  comparison. Select a period to review your history.
                 </AppText>
               </View>
               <Card variant="outlined" style={{ padding: spacing.lg, gap: spacing.md }}>
@@ -596,6 +570,7 @@ export default function PersonalProgressScreen() {
                   records={metricRecords}
                   period={period}
                   displayUnit={latestRecord?.unit ?? null}
+                  referenceTime={referenceTime}
                   colors={colors}
                   spacing={spacing}
                 />
@@ -635,7 +610,8 @@ export default function PersonalProgressScreen() {
                     color={colors.text.secondary}
                     style={{ textAlign: 'center' }}
                   >
-                    Your {metricLabel(selectedMetric).toLowerCase()} measurements will appear here.
+                    Your {metricLabel(selectedMetric).toLowerCase()} measurements will
+                    appear here.
                   </AppText>
                 </Card>
               ) : (
@@ -778,9 +754,7 @@ export default function PersonalProgressScreen() {
                         paddingVertical: spacing.sm,
                         borderRadius: 20,
                         borderWidth: 1,
-                        borderColor: selected
-                          ? colors.brand.red
-                          : colors.border.default,
+                        borderColor: selected ? colors.brand.red : colors.border.default,
                         backgroundColor: selected
                           ? colors.brand.red
                           : colors.background.secondary,
@@ -825,9 +799,7 @@ export default function PersonalProgressScreen() {
                         paddingVertical: spacing.sm,
                         borderRadius: 12,
                         borderWidth: 1,
-                        borderColor: selected
-                          ? colors.brand.red
-                          : colors.border.default,
+                        borderColor: selected ? colors.brand.red : colors.border.default,
                         backgroundColor: selected
                           ? colors.brand.red
                           : colors.background.secondary,

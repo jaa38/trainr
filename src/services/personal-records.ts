@@ -163,6 +163,108 @@ export async function getPersonalRecords(
 }
 
 // =========================================================
+// RETRIEVE PERSONAL RECORDS WITH EXERCISE NAMES
+// =========================================================
+
+export type PersonalRecordWithExerciseName = PersonalRecord & {
+  exercise_name: string;
+};
+
+/**
+ * Retrieves personal records with their associated exercise names.
+ *
+ * Shared exercises are resolved through the exercises table and its RLS.
+ * Personal exercises are scoped to the authenticated user, including
+ * archived exercises referenced by historical records.
+ */
+export async function getPersonalRecordsWithExerciseNames(
+  options: PersonalRecordOptions = {},
+): Promise<PersonalRecordWithExerciseName[]> {
+  const records = await getPersonalRecords(options);
+
+  if (records.length === 0) {
+    return [];
+  }
+
+  const sharedIds = [
+    ...new Set(
+      records
+        .map((record) => record.exercise_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+
+  const personalIds = [
+    ...new Set(
+      records
+        .map((record) => record.personal_exercise_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+
+  const user = personalIds.length > 0
+    ? await getAuthenticatedUser()
+    : null;
+
+  const [sharedResult, personalResult] = await Promise.all([
+    sharedIds.length > 0
+      ? supabase
+          .from('exercises')
+          .select('id, name')
+          .in('id', sharedIds)
+      : Promise.resolve({ data: [], error: null }),
+
+    personalIds.length > 0
+      ? supabase
+          .from('personal_exercises')
+          .select('id, name')
+          .eq('user_id', user!.id)
+          .in('id', personalIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (sharedResult.error) {
+    console.error(
+      '[Personal Records] Unable to resolve shared exercise names:',
+      sharedResult.error,
+    );
+
+    throw new Error('Unable to load exercise names for your personal records.');
+  }
+
+  if (personalResult.error) {
+    console.error(
+      '[Personal Records] Unable to resolve personal exercise names:',
+      personalResult.error,
+    );
+
+    throw new Error('Unable to load exercise names for your personal records.');
+  }
+
+  const exerciseNames = new Map<string, string>();
+
+  for (const exercise of sharedResult.data ?? []) {
+    exerciseNames.set(exercise.id, exercise.name);
+  }
+
+  for (const exercise of personalResult.data ?? []) {
+    exerciseNames.set(exercise.id, exercise.name);
+  }
+
+  return records.map((record) => {
+    const exerciseId =
+      record.personal_exercise_id ?? record.exercise_id;
+
+    return {
+      ...record,
+      exercise_name: exerciseId
+        ? exerciseNames.get(exerciseId) ?? 'Exercise'
+        : 'Exercise',
+    };
+  });
+}
+
+// =========================================================
 // RETRIEVE SINGLE PERSONAL RECORD
 // =========================================================
 

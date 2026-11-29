@@ -232,8 +232,12 @@ export default function FitnessGoalsScreen() {
           fullWidth
           onPress={() => router.push('/(tabs)/personal-workout/goals/new')}
         >
-          <Plus size={18} color="#FFFFFF" />
-          {'  '}Create a goal
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Plus size={18} color="#FFFFFF" />
+            <AppText variant="button" color="#FFFFFF">
+              Create a goal
+            </AppText>
+          </View>
         </Button>
 
         <View style={{ gap: spacing.sm }}>

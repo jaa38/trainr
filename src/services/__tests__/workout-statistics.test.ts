@@ -15,9 +15,7 @@ const mockedGetPersonalWorkoutHistory = jest.mocked(getPersonalWorkoutHistory);
 
 const referenceDate = new Date(2026, 10, 26, 12, 0, 0);
 
-function createWorkout(
-  overrides: Partial<PersonalWorkout> = {},
-): PersonalWorkout {
+function createWorkout(overrides: Partial<PersonalWorkout> = {}): PersonalWorkout {
   return {
     id: 'workout-1',
     user_id: 'user-123',
@@ -51,10 +49,7 @@ describe('calculatePersonalWorkoutStatistics', () => {
       }),
     ];
 
-    const result = calculatePersonalWorkoutStatistics(
-      workouts,
-      referenceDate,
-    );
+    const result = calculatePersonalWorkoutStatistics(workouts, referenceDate);
 
     expect(result.completedWorkoutCount).toBe(1);
     expect(result.recordedDurationSeconds).toBe(3600);
@@ -67,15 +62,30 @@ describe('calculatePersonalWorkoutStatistics', () => {
       createWorkout({ id: 'three', duration_seconds: 1800 }),
     ];
 
-    const result = calculatePersonalWorkoutStatistics(
-      workouts,
-      referenceDate,
-    );
+    const result = calculatePersonalWorkoutStatistics(workouts, referenceDate);
 
     expect(result.completedWorkoutCount).toBe(3);
     expect(result.recordedDurationSeconds).toBe(5400);
     expect(result.workoutsWithRecordedDuration).toBe(2);
     expect(result.averageDurationSeconds).toBe(2700);
+  });
+
+  it('accepts zero durations and excludes invalid or fractional durations', () => {
+    const workouts = [
+      createWorkout({ id: 'positive', duration_seconds: 60 }),
+      createWorkout({ id: 'zero', duration_seconds: 0 }),
+      createWorkout({ id: 'negative', duration_seconds: -5 }),
+      createWorkout({ id: 'fractional', duration_seconds: 1.5 }),
+      createWorkout({ id: 'not-a-number', duration_seconds: Number.NaN }),
+      createWorkout({ id: 'infinite', duration_seconds: Number.POSITIVE_INFINITY }),
+    ];
+
+    const result = calculatePersonalWorkoutStatistics(workouts, referenceDate);
+
+    expect(result.completedWorkoutCount).toBe(6);
+    expect(result.recordedDurationSeconds).toBe(60);
+    expect(result.workoutsWithRecordedDuration).toBe(2);
+    expect(result.averageDurationSeconds).toBe(30);
   });
 
   it('returns null duration statistics when no durations are recorded', () => {
@@ -98,10 +108,7 @@ describe('calculatePersonalWorkoutStatistics', () => {
       createWorkout({ id: 'future', workout_date: '2026-11-27' }),
     ];
 
-    const result = calculatePersonalWorkoutStatistics(
-      workouts,
-      referenceDate,
-    );
+    const result = calculatePersonalWorkoutStatistics(workouts, referenceDate);
 
     expect(result.workoutsThisWeek).toBe(3);
     expect(result.activeDaysThisWeek).toBe(3);
@@ -116,10 +123,7 @@ describe('calculatePersonalWorkoutStatistics', () => {
       createWorkout({ id: 'future', workout_date: '2026-11-27' }),
     ];
 
-    const result = calculatePersonalWorkoutStatistics(
-      workouts,
-      referenceDate,
-    );
+    const result = calculatePersonalWorkoutStatistics(workouts, referenceDate);
 
     expect(result.workoutsThisMonth).toBe(3);
     expect(result.activeDaysThisMonth).toBe(2);
@@ -170,9 +174,7 @@ describe('getPersonalWorkoutStatistics', () => {
   });
 
   it('stops pagination when the final page is shorter than the page size', async () => {
-    mockedGetPersonalWorkoutHistory.mockResolvedValue([
-      createWorkout(),
-    ]);
+    mockedGetPersonalWorkoutHistory.mockResolvedValue([createWorkout()]);
 
     await getPersonalWorkoutStatistics();
 

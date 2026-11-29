@@ -198,6 +198,88 @@ describe('Personal Progress screen', () => {
     alertSpy.mockRestore();
   });
 
+  it('defaults the progress chart to the 30-day period', async () => {
+    const { getByRole } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByRole('button', { name: '30D' })).toBeTruthy();
+    });
+
+    expect(getByRole('button', { name: '30D' }).props.accessibilityState).toEqual(
+      expect.objectContaining({ selected: true }),
+    );
+    expect(getByRole('button', { name: '7D' }).props.accessibilityState).toEqual(
+      expect.objectContaining({ selected: false }),
+    );
+  });
+
+  it('updates the selected chart period when another period is pressed', async () => {
+    const { getByRole } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByRole('button', { name: '30D' })).toBeTruthy();
+    });
+
+    for (const period of ['7D', '90D', 'All']) {
+      await fireEvent.press(getByRole('button', { name: period }));
+
+      expect(getByRole('button', { name: period }).props.accessibilityState).toEqual(
+        expect.objectContaining({ selected: true }),
+      );
+    }
+
+    expect(getByRole('button', { name: '30D' }).props.accessibilityState).toEqual(
+      expect.objectContaining({ selected: false }),
+    );
+  });
+
+  it('renders a chart for mixed-unit measurements using the latest measurement unit', async () => {
+    mockedGetProgress.mockResolvedValue([
+      {
+        ...weightRecord,
+        id: 'qa-kg-record-2',
+        value: 76,
+        unit: 'kg',
+        recorded_at: '2026-11-29T12:00:00.000Z',
+      },
+      {
+        ...weightRecord,
+        id: 'qa-kg-record-1',
+        value: 86,
+        unit: 'kg',
+        recorded_at: '2026-11-28T12:00:00.000Z',
+      },
+      {
+        ...weightRecord,
+        id: 'qa-lb-record',
+        value: 190,
+        unit: 'lb',
+        recorded_at: '2026-11-22T12:00:00.000Z',
+      },
+    ]);
+
+    const { getByText, queryByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText('Chart values are converted to kg for comparison.')).toBeTruthy();
+      expect(queryByText(
+        'Record at least two measurements in this period to see your trend.',
+      )).toBeNull();
+    });
+  });
+
+  it('shows the empty trend message when only one measurement exists', async () => {
+    mockedGetProgress.mockResolvedValue([weightRecord]);
+
+    const { getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(
+        getByText('Record at least two measurements in this period to see your trend.'),
+      ).toBeTruthy();
+    });
+  });
+
   it('shows a retry action when measurements cannot be loaded', async () => {
     mockedGetProgress.mockRejectedValue(new Error('Unable to load measurements.'));
 

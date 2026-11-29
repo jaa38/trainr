@@ -5,8 +5,8 @@ import {
   Dumbbell,
   Flag,
   SlidersHorizontal,
-  Trophy,
   TrendingUp,
+  Trophy,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
@@ -19,8 +19,15 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Input } from '@/components/Input';
 import { getFitnessGoals } from '@/services/fitness-goals';
-import { getPersonalRecords } from '@/services/personal-records';
+import {
+  getPersonalRecordsWithExerciseNames,
+  type PersonalRecordWithExerciseName,
+} from '@/services/personal-records';
 import { getPersonalWorkoutHistory } from '@/services/personal-workouts';
+import {
+  getPersonalWorkoutStatistics,
+  type PersonalWorkoutStatistics,
+} from '@/services/workout-statistics';
 import { useTrainrTheme } from '@/theme';
 import type {
   FitnessGoal,
@@ -144,8 +151,13 @@ export default function PersonalWorkoutOverviewScreen() {
   const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview');
 
   const [workouts, setWorkouts] = useState<PersonalWorkout[]>([]);
+  const [workoutStatistics, setWorkoutStatistics] =
+    useState<PersonalWorkoutStatistics | null>(null);
+  const [workoutStatisticsError, setWorkoutStatisticsError] = useState<string | null>(
+    null,
+  );
   const [goals, setGoals] = useState<FitnessGoal[]>([]);
-  const [records, setRecords] = useState<PersonalRecord[]>([]);
+  const [records, setRecords] = useState<PersonalRecordWithExerciseName[]>([]);
 
   // Filter sheet visibility
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
@@ -196,9 +208,10 @@ export default function PersonalWorkoutOverviewScreen() {
   const loadOverview = useCallback(async () => {
     setIsLoading(true);
 
-    const [goalResult, recordResult] = await Promise.allSettled([
+    const [goalResult, recordResult, statisticsResult] = await Promise.allSettled([
       getFitnessGoals({ status: 'active' }),
-      getPersonalRecords({ limit: 5 }),
+      getPersonalRecordsWithExerciseNames({ limit: 5 }),
+      getPersonalWorkoutStatistics(),
     ]);
 
     if (goalResult.status === 'fulfilled') {
@@ -220,6 +233,18 @@ export default function PersonalWorkoutOverviewScreen() {
         recordResult.reason instanceof Error
           ? recordResult.reason.message
           : 'Unable to load your personal records.',
+      );
+    }
+
+    if (statisticsResult.status === 'fulfilled') {
+      setWorkoutStatistics(statisticsResult.value);
+      setWorkoutStatisticsError(null);
+    } else {
+      setWorkoutStatistics(null);
+      setWorkoutStatisticsError(
+        statisticsResult.reason instanceof Error
+          ? statisticsResult.reason.message
+          : 'Unable to load your workout statistics.',
       );
     }
 
@@ -531,74 +556,212 @@ export default function PersonalWorkoutOverviewScreen() {
             <View
               style={{
                 flexDirection: 'row',
+                alignItems: 'stretch',
                 gap: spacing.sm,
+                width: '100%',
               }}
             >
               <View
                 style={{
-                  flex: 1,
-                  flexBasis: 0,
-                  minWidth: 0,
+                  width: '31%',
+                  flexGrow: 0,
+                  flexShrink: 0,
+                  height: 112,
                   padding: spacing.md,
                   borderRadius: radius.lg,
                   backgroundColor: colors.background.secondary,
-                  gap: spacing.sm,
+                  gap: spacing.xl,
                 }}
               >
-                <Dumbbell size={20} color={colors.brand.red} />
-
-                <AppText variant="h2" color={colors.text.primary}>
-                  {historyLoading ? '—' : workouts.length}
-                </AppText>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  }}
+                >
+                  <Dumbbell size={20} color={colors.brand.red} />
+                  <AppText variant="h2" color={colors.text.primary}>
+                    {isLoading || workoutStatisticsError
+                      ? '—'
+                      : (workoutStatistics?.completedWorkoutCount ?? '—')}
+                  </AppText>
+                </View>
 
                 <AppText variant="caption" color={colors.text.secondary}>
-                  Loaded workouts
+                  Workouts
                 </AppText>
               </View>
 
               <View
                 style={{
-                  flex: 1,
-                  flexBasis: 0,
-                  minWidth: 0,
+                  width: '31%',
+                  flexGrow: 0,
+                  flexShrink: 0,
+                  height: 112,
                   padding: spacing.md,
                   borderRadius: radius.lg,
                   backgroundColor: colors.background.secondary,
-                  gap: spacing.sm,
+                  gap: spacing.xl,
                 }}
               >
-                <Flag size={20} color={colors.brand.red} />
-
-                <AppText variant="h2" color={colors.text.primary}>
-                  {isLoading ? '—' : goals.length}
-                </AppText>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  }}
+                >
+                  <Flag size={20} color={colors.brand.red} />
+                  <AppText variant="h2" color={colors.text.primary}>
+                    {isLoading ? '—' : goals.length}
+                  </AppText>
+                </View>
 
                 <AppText variant="caption" color={colors.text.secondary}>
-                  Active goals
+                  Goals
                 </AppText>
               </View>
 
               <View
                 style={{
-                  flex: 1,
-                  flexBasis: 0,
-                  minWidth: 0,
+                  width: '31%',
+                  flexGrow: 0,
+                  flexShrink: 0,
+                  height: 112,
                   padding: spacing.md,
                   borderRadius: radius.lg,
                   backgroundColor: colors.background.secondary,
-                  gap: spacing.sm,
+                  gap: spacing.xl,
                 }}
               >
-                <Trophy size={20} color={colors.brand.red} />
-
-                <AppText variant="h2" color={colors.text.primary}>
-                  {isLoading ? '—' : records.length}
-                </AppText>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  }}
+                >
+                  <Trophy size={20} color={colors.brand.red} />
+                  <AppText variant="h2" color={colors.text.primary}>
+                    {isLoading ? '—' : records.length}
+                  </AppText>
+                </View>
 
                 <AppText variant="caption" color={colors.text.secondary}>
                   Recent records
                 </AppText>
               </View>
+            </View>
+
+            {/* Workout Activity */}
+            <View>
+              <AppText variant="h3" color={colors.text.primary} style={sectionTitleStyle}>
+                Workout activity
+              </AppText>
+
+              <Card variant="outlined" style={{ gap: spacing.md }}>
+                {isLoading ? (
+                  <ActivityIndicator color={colors.brand.red} />
+                ) : workoutStatisticsError ? (
+                  <AppText variant="bodySmall" color={colors.text.error}>
+                    {workoutStatisticsError}
+                  </AppText>
+                ) : workoutStatistics ? (
+                  <>
+                    <View style={{ gap: spacing.xs }}>
+                      <AppText variant="caption" color={colors.text.secondary}>
+                        Total recorded duration
+                      </AppText>
+
+                      <AppText variant="h2" color={colors.text.primary}>
+                        {formatDuration(workoutStatistics.recordedDurationSeconds)}
+                      </AppText>
+
+                      <AppText variant="caption" color={colors.text.tertiary}>
+                        Across {workoutStatistics.workoutsWithRecordedDuration} workouts
+                        with recorded duration
+                      </AppText>
+                    </View>
+
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        gap: spacing.sm,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flex: 1,
+                          padding: spacing.md,
+                          borderRadius: radius.md,
+                          backgroundColor: colors.background.secondary,
+                          gap: spacing.xs,
+                        }}
+                      >
+                        <AppText variant="caption" color={colors.text.secondary}>
+                          This week
+                        </AppText>
+
+                        <AppText variant="h2" color={colors.text.primary}>
+                          {workoutStatistics.workoutsThisWeek}
+                        </AppText>
+
+                        <AppText variant="caption" color={colors.text.secondary}>
+                          {workoutStatistics.workoutsThisWeek === 1
+                            ? 'workout'
+                            : 'workouts'}
+                        </AppText>
+
+                        <AppText variant="caption" color={colors.text.tertiary}>
+                          {workoutStatistics.activeDaysThisWeek}{' '}
+                          {workoutStatistics.activeDaysThisWeek === 1
+                            ? 'active day'
+                            : 'active days'}
+                        </AppText>
+                      </View>
+
+                      <View
+                        style={{
+                          flex: 1,
+                          padding: spacing.md,
+                          borderRadius: radius.md,
+                          backgroundColor: colors.background.secondary,
+                          gap: spacing.xs,
+                        }}
+                      >
+                        <AppText variant="caption" color={colors.text.secondary}>
+                          This month
+                        </AppText>
+
+                        <AppText variant="h2" color={colors.text.primary}>
+                          {workoutStatistics.workoutsThisMonth}
+                        </AppText>
+
+                        <AppText variant="caption" color={colors.text.secondary}>
+                          {workoutStatistics.workoutsThisMonth === 1
+                            ? 'workout'
+                            : 'workouts'}
+                        </AppText>
+
+                        <AppText variant="caption" color={colors.text.tertiary}>
+                          {workoutStatistics.activeDaysThisMonth}{' '}
+                          {workoutStatistics.activeDaysThisMonth === 1
+                            ? 'active day'
+                            : 'active days'}
+                        </AppText>
+                      </View>
+                    </View>
+                  </>
+                ) : (
+                  <AppText variant="bodySmall" color={colors.text.secondary}>
+                    Workout activity is currently unavailable.
+                  </AppText>
+                )}
+              </Card>
             </View>
 
             {/* Active Goals */}
@@ -691,6 +854,10 @@ export default function PersonalWorkoutOverviewScreen() {
                 <View style={{ gap: spacing.sm }}>
                   {records.map((record) => (
                     <Card key={record.id} variant="outlined" style={{ gap: spacing.xs }}>
+                      <AppText variant="bodyMedium" color={colors.text.primary}>
+                        {record.exercise_name}
+                      </AppText>
+
                       <AppText variant="bodySmall" color={colors.text.secondary}>
                         {formatRecordType(record.record_type)}
                       </AppText>

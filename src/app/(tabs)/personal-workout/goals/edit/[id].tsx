@@ -99,7 +99,6 @@ export default function EditFitnessGoalScreen() {
   const [sharedExercises, setSharedExercises] = useState<Exercise[]>([]);
   const [personalExercises, setPersonalExercises] = useState<PersonalExercise[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingExercises, setIsLoadingExercises] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -443,9 +442,7 @@ export default function EditFitnessGoalScreen() {
                 />
               </View>
 
-              {isLoadingExercises ? (
-                <AppText variant="caption" color={colors.text.secondary}>Loading exercises…</AppText>
-              ) : exercises.length === 0 ? (
+              {exercises.length === 0 ? (
                 <AppText variant="caption" color={colors.text.secondary}>
                   No exercises available in this list.
                 </AppText>

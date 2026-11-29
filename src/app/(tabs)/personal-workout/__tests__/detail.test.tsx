@@ -1,25 +1,26 @@
-import React from 'react';
-import { Alert } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
+import { getExercises } from '@/services/exercises';
 import {
-  completePersonalWorkout,
-  deletePersonalWorkout,
-  updatePersonalWorkout,
-} from '@/services/personal-workouts';
+  createPersonalExercise,
+  getPersonalExercises,
+} from '@/services/personal-exercises';
 import {
   createWorkoutExercise,
   deleteWorkoutExercise,
   getPersonalWorkoutDetails,
 } from '@/services/personal-workout-exercises';
-import {
-  createPersonalExercise,
-  getPersonalExercises,
-} from '@/services/personal-exercises';
 import { createWorkoutSet } from '@/services/personal-workout-sets';
-import { getExercises } from '@/services/exercises';
+import {
+  completePersonalWorkout,
+  deletePersonalWorkout,
+  updatePersonalWorkout,
+} from '@/services/personal-workouts';
 import { TrainrThemeProvider } from '@/theme/ThemeProvider';
 import type { PersonalExercise, PersonalWorkoutDetails } from '@/types/personal-workouts';
+
+import PersonalWorkoutDetailScreen from '../[id]';
 
 jest.mock('lucide-react-native', () => ({
   ArrowLeft: jest.fn(() => null),
@@ -66,8 +67,6 @@ jest.mock('@/services/exercises', () => ({
 jest.mock('@/services/personal-workout-sets', () => ({
   createWorkoutSet: jest.fn(),
 }));
-
-import PersonalWorkoutDetailScreen from '../[id]';
 
 const mockedGetWorkout = jest.mocked(getPersonalWorkoutDetails);
 const mockedGetPersonalExercises = jest.mocked(getPersonalExercises);
@@ -309,8 +308,7 @@ describe('Personal Workout Detail screen', () => {
   it('allows completed workouts to be updated without completing them again', async () => {
     mockedGetWorkout.mockResolvedValue(completedWorkout);
 
-    const { getByText, getByRole, getByLabelText, queryByRole } =
-      await renderScreen();
+    const { getByText, getByRole, getByLabelText, queryByRole } = await renderScreen();
 
     await waitFor(() => {
       expect(getByText('Completed')).toBeTruthy();
@@ -415,6 +413,52 @@ describe('Personal Workout Detail screen', () => {
     });
 
     alertSpy.mockRestore();
+  });
+
+  it('keeps exercise pagination valid after removing an exercise', async () => {
+    const secondExercise = {
+      ...workout.exercises[0],
+      id: 'workout-exercise-2',
+      exercise_order: 1,
+    };
+
+    const workoutWithTwoExercises = {
+      ...workout,
+      exercises: [...workout.exercises, secondExercise],
+    };
+
+    mockedGetWorkout
+      .mockResolvedValueOnce(workoutWithTwoExercises)
+      .mockResolvedValueOnce(workout);
+
+    const alertSpy = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation((_title, _message, buttons) => {
+        buttons?.find((button) => button.text === 'Remove')?.onPress?.();
+      });
+
+    try {
+      const { getAllByRole, getByText } = await renderScreen();
+
+      await waitFor(() => {
+        expect(getByText('Exercise 1 of 2')).toBeTruthy();
+      });
+
+      await fireEvent.press(getAllByRole('button', { name: 'Remove exercise' })[0]);
+
+      await waitFor(() => {
+        expect(mockedDeleteWorkoutExercise).toHaveBeenCalledWith('workout-exercise-1');
+        expect(getByText('Exercise 1 of 1')).toBeTruthy();
+      });
+
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Remove exercise?',
+        expect.stringContaining('Dumbbell press'),
+        expect.any(Array),
+      );
+    } finally {
+      alertSpy.mockRestore();
+    }
   });
 
   it('allows completed workouts and their exercises to be edited or deleted', async () => {

@@ -120,6 +120,32 @@ async function assertOwnedWorkout(workoutId: string, userId: string): Promise<vo
 }
 
 /**
+ * Verifies that a personal exercise belongs to the authenticated user
+ * and is active before attaching it to a workout. Existing historical
+ * workout entries can continue referencing archived exercises.
+ */
+async function assertOwnedPersonalExercise(
+  exerciseId: string,
+  userId: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from('personal_exercises')
+    .select('id')
+    .eq('id', exerciseId)
+    .eq('user_id', userId)
+    .is('archived_at', null)
+    .maybeSingle();
+
+  if (error) {
+    handleError('verify personal exercise permissions', error);
+  }
+
+  if (!data) {
+    throw new Error('Personal exercise not found.');
+  }
+}
+
+/**
  * Retrieves an exercise entry belonging to the authenticated user.
  */
 async function getOwnedWorkoutExercise(
@@ -176,6 +202,10 @@ export async function createWorkoutExercise(
   const userId = await getAuthenticatedUserId();
 
   await assertOwnedWorkout(input.workout_id, userId);
+
+  if (input.personal_exercise_id) {
+    await assertOwnedPersonalExercise(input.personal_exercise_id, userId);
+  }
 
   const { data, error } = await supabase
     .from('workout_exercises')

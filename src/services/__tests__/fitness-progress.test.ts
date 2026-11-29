@@ -1,11 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import {
+  createFitnessProgress,
+  type CreateFitnessProgressInput,
   deleteFitnessProgress,
+  type FitnessProgress,
   getFitnessProgress,
   updateBodyWeight,
   updateFitnessProgress,
-  type CreateFitnessProgressInput,
-  type FitnessProgress,
 } from '../fitness-progress';
 
 jest.mock('@/lib/supabase', () => ({
@@ -127,6 +128,217 @@ describe('getFitnessProgress', () => {
 
     await expect(getFitnessProgress()).rejects.toThrow(
       'Unable to load your fitness progress. Please try again.',
+    );
+  });
+});
+
+describe('createFitnessProgress', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockedGetUser.mockResolvedValue({
+      data: { user: mockUser },
+      error: null,
+    } as never);
+  });
+
+  const validInput: CreateFitnessProgressInput = {
+    metricType: 'body_weight',
+    value: 78,
+    unit: 'kg',
+    recordedAt: '2026-11-15T08:00:00.000Z',
+    notes: '  Morning measurement  ',
+  };
+
+  it('creates a measurement for the authenticated user', async () => {
+    const createdMeasurement: FitnessProgress = {
+      ...mockMeasurements[0],
+      value: 78,
+      recorded_at: validInput.recordedAt,
+      notes: 'Morning measurement',
+    };
+
+    const query = mockFitnessProgressQuery({
+      data: createdMeasurement,
+      error: null,
+    });
+
+    await expect(createFitnessProgress(validInput)).resolves.toEqual(createdMeasurement);
+
+    expect(mockedFrom).toHaveBeenCalledWith('fitness_progress');
+    expect(query.insert).toHaveBeenCalledWith({
+      user_id: mockUser.id,
+      metric_type: 'body_weight',
+      value: 78,
+      unit: 'kg',
+      recorded_at: validInput.recordedAt,
+      notes: 'Morning measurement',
+    });
+    expect(query.select).toHaveBeenCalled();
+    expect(query.single).toHaveBeenCalled();
+  });
+
+  it('normalises empty notes to null', async () => {
+    const input = {
+      ...validInput,
+      notes: '   ',
+    };
+
+    const query = mockFitnessProgressQuery({
+      data: mockMeasurements[0],
+      error: null,
+    });
+
+    await createFitnessProgress(input);
+
+    expect(query.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notes: null,
+      }),
+    );
+  });
+
+  it('supports creating circumference measurements', async () => {
+    const input: CreateFitnessProgressInput = {
+      metricType: 'waist',
+      value: 82,
+      unit: 'cm',
+      recordedAt: validInput.recordedAt,
+    };
+
+    const query = mockFitnessProgressQuery({
+      data: {
+        ...mockMeasurements[0],
+        metric_type: 'waist',
+        value: 82,
+        unit: 'cm',
+      },
+      error: null,
+    });
+
+    await createFitnessProgress(input);
+
+    expect(query.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metric_type: 'waist',
+        value: 82,
+        unit: 'cm',
+      }),
+    );
+  });
+
+  it('supports creating body-fat measurements', async () => {
+    const input: CreateFitnessProgressInput = {
+      metricType: 'body_fat',
+      value: 18,
+      unit: '%',
+      recordedAt: validInput.recordedAt,
+    };
+
+    const query = mockFitnessProgressQuery({
+      data: {
+        ...mockMeasurements[0],
+        metric_type: 'body_fat',
+        value: 18,
+        unit: '%',
+      },
+      error: null,
+    });
+
+    await createFitnessProgress(input);
+
+    expect(query.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metric_type: 'body_fat',
+        value: 18,
+        unit: '%',
+      }),
+    );
+  });
+
+  it('rejects an invalid measurement metric', async () => {
+    const input = {
+      ...validInput,
+      metricType: 'invalid_metric',
+    } as unknown as CreateFitnessProgressInput;
+
+    await expect(createFitnessProgress(input)).rejects.toThrow(
+      'Please select a valid fitness measurement.',
+    );
+
+    expect(mockedFrom).not.toHaveBeenCalled();
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects an invalid measurement value: %s',
+    async (value) => {
+      await expect(createFitnessProgress({ ...validInput, value })).rejects.toThrow(
+        'Measurement must be a positive number.',
+      );
+
+      expect(mockedFrom).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects an incompatible measurement unit', async () => {
+    await expect(
+      createFitnessProgress({ ...validInput, unit: 'cm' as 'kg' }),
+    ).rejects.toThrow('Body weight must use kg or lb.');
+
+    expect(mockedFrom).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid measurement date', async () => {
+    await expect(
+      createFitnessProgress({ ...validInput, recordedAt: 'invalid-date' }),
+    ).rejects.toThrow('Please provide a valid measurement date.');
+
+    expect(mockedFrom).not.toHaveBeenCalled();
+  });
+
+  it('rejects a future measurement date', async () => {
+    await expect(
+      createFitnessProgress({
+        ...validInput,
+        recordedAt: '2099-01-01T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('Measurement date cannot be in the future.');
+
+    expect(mockedFrom).not.toHaveBeenCalled();
+  });
+
+  it('rejects notes longer than 1,000 characters', async () => {
+    await expect(
+      createFitnessProgress({
+        ...validInput,
+        notes: 'a'.repeat(1001),
+      }),
+    ).rejects.toThrow('Notes must be 1,000 characters or fewer.');
+
+    expect(mockedFrom).not.toHaveBeenCalled();
+  });
+
+  it('rejects unauthenticated users', async () => {
+    mockedGetUser.mockResolvedValue({
+      data: { user: null },
+      error: null,
+    } as never);
+
+    await expect(createFitnessProgress(validInput)).rejects.toThrow(
+      'Please sign in to continue.',
+    );
+
+    expect(mockedFrom).not.toHaveBeenCalled();
+  });
+
+  it('throws a useful error when the database insert fails', async () => {
+    mockFitnessProgressQuery({
+      data: null,
+      error: { message: 'Database error' },
+    });
+
+    await expect(createFitnessProgress(validInput)).rejects.toThrow(
+      'Unable to save your measurement. Please try again.',
     );
   });
 });

@@ -102,9 +102,13 @@ export function Button({
         <Row gap={theme.spacing.sm}>
           {leftIcon}
 
-          <AppText variant={textVariant} color={textColor} align="center">
-            {children}
-          </AppText>
+          {typeof children === 'string' || typeof children === 'number' ? (
+            <AppText variant={textVariant} color={textColor} align="center">
+              {children}
+            </AppText>
+          ) : (
+            children
+          )}
 
           {rightIcon}
         </Row>
