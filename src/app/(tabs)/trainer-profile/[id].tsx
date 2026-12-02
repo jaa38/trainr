@@ -16,6 +16,7 @@ import {
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -24,6 +25,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
+import { useAuth } from '@/providers/AuthProvider';
+import { useTrainerRelationshipMutations } from '@/hooks/chat/useTrainerRelationshipMutations';
+import { useTrainerRelationships } from '@/hooks/chat/useTrainerRelationships';
+import { createOrGetConversation } from '@/services/chat';
 import { Button } from '@/components/Button';
 import {
   discoverPublishedTrainers,
@@ -43,6 +48,10 @@ export default function TrainerProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTrainrTheme();
   const { colors, spacing } = theme;
+  const { user, profile } = useAuth();
+  const { relationshipsQuery } = useTrainerRelationships();
+  const { requestMutation } = useTrainerRelationshipMutations();
+  const [isOpeningChat, setIsOpeningChat] = useState(false);
 
   const [trainer, setTrainer] = useState<PublishedTrainer | null>(null);
 
@@ -409,6 +418,72 @@ const formatRate = (item: PublishedTrainer) => {
     });
   };
 
+  const isGymGoer = Boolean(user?.id && profile?.role === 'gym_goer');
+  const trainerRelationship = relationshipsQuery.data?.find(
+    (relationship) =>
+      relationship.gym_goer_id === user?.id &&
+      relationship.trainer_id === trainer?.trainer_id,
+  );
+
+  const requestCoachingRelationship = () => {
+    if (!trainer || !isGymGoer) {
+      Alert.alert(
+        'Gym-goer account required',
+        'Sign in with a gym-goer account to request a coaching relationship.',
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Request coaching relationship',
+      'You must have completed a session with this trainer before requesting an ongoing coaching relationship.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Send request',
+          onPress: () => {
+            requestMutation.mutate(trainer.trainer_id, {
+              onSuccess: () => {
+                Alert.alert(
+                  'Request sent',
+                  'Your coaching relationship request has been sent to the trainer.',
+                );
+              },
+              onError: (error) => {
+                Alert.alert(
+                  'Request unsuccessful',
+                  error instanceof Error
+                    ? error.message
+                    : 'Unable to send your request. Please try again.',
+                );
+              },
+            });
+          },
+        },
+      ],
+    );
+  };
+
+  const openTrainerChat = async () => {
+    if (!trainer || !user?.id || isOpeningChat) return;
+
+    setIsOpeningChat(true);
+
+    try {
+      const conversationId = await createOrGetConversation(trainer.trainer_id);
+      router.push(`/(tabs)/chat/${conversationId}` as never);
+    } catch (error) {
+      Alert.alert(
+        'Unable to open chat',
+        error instanceof Error
+          ? error.message
+          : 'Please try again in a moment.',
+      );
+    } finally {
+      setIsOpeningChat(false);
+    }
+  };
+
   return (
     <SafeAreaView
       edges={['top']}
@@ -696,6 +771,99 @@ const formatRate = (item: PublishedTrainer) => {
               >
                 Book a session
               </Button>
+
+              {isGymGoer ? (
+                <View
+                  style={{
+                    width: '100%',
+                    padding: spacing.lg,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: colors.border.default,
+                    backgroundColor: colors.background.primary,
+                    gap: spacing.md,
+                  }}
+                >
+                  <View style={{ gap: spacing.xs }}>
+                    <AppText variant="h3" color={colors.text.primary}>
+                      Coaching relationship
+                    </AppText>
+                    <AppText variant="bodySmall" color={colors.text.secondary}>
+                      Build an ongoing coaching relationship with this trainer.
+                    </AppText>
+                  </View>
+
+                  {relationshipsQuery.isPending ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: spacing.sm,
+                      }}
+                    >
+                      <ActivityIndicator color={colors.brand.red} />
+                      <AppText variant="bodySmall" color={colors.text.secondary}>
+                        Checking relationship status…
+                      </AppText>
+                    </View>
+                  ) : relationshipsQuery.isError ? (
+                    <View style={{ gap: spacing.sm }}>
+                      <AppText variant="bodySmall" color={colors.text.secondary}>
+                        Unable to check your relationship status.
+                      </AppText>
+                      <Button
+                        fullWidth
+                        variant="outline"
+                        onPress={() => void relationshipsQuery.refetch()}
+                      >
+                        Try again
+                      </Button>
+                    </View>
+                  ) : trainerRelationship?.status === 'pending' ? (
+                    <View
+                      style={{
+                        padding: spacing.md,
+                        borderRadius: 12,
+                        backgroundColor: colors.background.secondary,
+                      }}
+                    >
+                      <AppText variant="button" color={colors.text.primary}>
+                        Request pending
+                      </AppText>
+                      <AppText variant="bodySmall" color={colors.text.secondary}>
+                        Your request is waiting for the trainer’s response.
+                      </AppText>
+                    </View>
+                  ) : trainerRelationship?.status === 'active' ? (
+                    <Button
+                      fullWidth
+                      size="large"
+                      variant="primary"
+                      loading={isOpeningChat}
+                      disabled={isOpeningChat}
+                      onPress={() => void openTrainerChat()}
+                    >
+                      Message trainer
+                    </Button>
+                  ) : (
+                    <View style={{ gap: spacing.sm }}>
+                      <Button
+                        fullWidth
+                        size="large"
+                        variant="outline"
+                        loading={requestMutation.isPending}
+                        disabled={requestMutation.isPending}
+                        onPress={requestCoachingRelationship}
+                      >
+                        Request coaching relationship
+                      </Button>
+                      <AppText variant="caption" color={colors.text.tertiary}>
+                        A completed session with this trainer is required before you can send a request.
+                      </AppText>
+                    </View>
+                  )}
+                </View>
+              ) : null}
             </View>
 
             {/* Training formats */}

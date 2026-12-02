@@ -22,9 +22,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
+import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Input } from '@/components/Input';
+import { useEligibleProgressPhotoTrainers } from '@/hooks/gym-goer/useProgressPhotoSharing';
+import {
+  useAchievementShares,
+  useAchievementShareMutations,
+} from '@/hooks/gym-goer/useAchievementSharing';
+import { useAuth } from '@/providers/AuthProvider';
 import {
   completeFitnessGoal,
   deleteFitnessGoal,
@@ -75,6 +82,24 @@ function formatDate(value: string) {
 export default function FitnessGoalDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, spacing } = useTrainrTheme();
+  const { user, profile } = useAuth();
+
+  const {
+    data: eligibleTrainers = [],
+    isLoading: trainersLoading,
+    isError: trainersError,
+    refetch: refetchTrainers,
+  } = useEligibleProgressPhotoTrainers(user?.id);
+
+  const {
+    data: achievementShares = [],
+    isLoading: sharesLoading,
+    isError: sharesError,
+    refetch: refetchAchievementShares,
+  } = useAchievementShares(user?.id);
+
+  const { shareMutation, revokeMutation } =
+    useAchievementShareMutations(user?.id);
 
   const [goal, setGoal] = useState<FitnessGoal | null>(null);
   const [progress, setProgress] = useState<FitnessGoalProgress | null>(null);
@@ -82,6 +107,99 @@ export default function FitnessGoalDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sharingSheetVisible, setSharingSheetVisible] = useState(false);
+  const [selectedTrainerId, setSelectedTrainerId] = useState<string | null>(null);
+
+  const activeGoalShares = achievementShares.filter(
+    (share) =>
+      share.achievement_type === 'completed_goal' &&
+      share.source_id === goal?.id &&
+      !share.revoked_at,
+  );
+
+  const getTrainerName = (trainerId: string) => {
+    const trainer = eligibleTrainers.find(
+      (item) => item.trainer_id === trainerId,
+    );
+
+    return trainer
+      ? [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') ||
+          'TRAINR trainer'
+      : `Trainer ${trainerId.slice(0, 8)}`;
+  };
+
+  const openAchievementSharing = () => {
+    setSelectedTrainerId(null);
+    setSharingSheetVisible(true);
+  };
+
+  const confirmAchievementShare = () => {
+    if (!goal || !selectedTrainerId) {
+      Alert.alert('Choose a trainer', 'Select a trainer before sharing.');
+      return;
+    }
+
+    const trainerName = getTrainerName(selectedTrainerId);
+
+    Alert.alert(
+      'Share completed goal?',
+      `Give ${trainerName} access to this achievement?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Share achievement',
+          onPress: async () => {
+            try {
+              await shareMutation.mutateAsync({
+                achievement_type: 'completed_goal',
+                source_id: goal.id,
+                trainer_id: selectedTrainerId,
+              });
+              setSelectedTrainerId(null);
+              setSharingSheetVisible(false);
+              Alert.alert(
+                'Achievement shared',
+                `${trainerName} can now view this completed goal.`,
+              );
+            } catch (error) {
+              Alert.alert(
+                'Unable to share achievement',
+                error instanceof Error ? error.message : 'Please try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmAchievementRevoke = (shareId: string, trainerName: string) => {
+    Alert.alert(
+      'Revoke achievement access?',
+      `${trainerName} will no longer be able to access this achievement.`,
+      [
+        { text: 'Keep access', style: 'cancel' },
+        {
+          text: 'Revoke access',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await revokeMutation.mutateAsync(shareId);
+              Alert.alert(
+                'Access revoked',
+                `${trainerName}'s access has been revoked.`,
+              );
+            } catch (error) {
+              Alert.alert(
+                'Unable to revoke access',
+                error instanceof Error ? error.message : 'Please try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const loadGoal = useCallback(async () => {
     if (!id) {
@@ -497,6 +615,96 @@ export default function FitnessGoalDetailScreen() {
               )}
             </Card>
 
+            {goal.goal_status === 'completed' &&
+            profile?.role === 'gym_goer' &&
+            user?.id === goal.user_id ? (
+              <Card variant="outlined" style={{ gap: spacing.md }}>
+                <View style={{ gap: spacing.xs }}>
+                  <AppText variant="bodyMedium" color={colors.text.primary}>
+                    Share your achievement
+                  </AppText>
+                  <AppText variant="bodySmall" color={colors.text.secondary}>
+                    Choose a published TRAINR trainer to share this completed
+                    goal with. Sharing is private and can be revoked at any
+                    time.
+                  </AppText>
+                </View>
+
+                {sharesLoading ? (
+                  <ActivityIndicator color={colors.brand.red} />
+                ) : sharesError ? (
+                  <View style={{ gap: spacing.sm }}>
+                    <AppText variant="bodySmall" color={colors.text.secondary}>
+                      Unable to load achievement sharing permissions.
+                    </AppText>
+                    <Button
+                      size="small"
+                      variant="outline"
+                      onPress={() => {
+                        void refetchAchievementShares();
+                      }}
+                    >
+                      Retry permissions
+                    </Button>
+                  </View>
+                ) : activeGoalShares.length === 0 ? (
+                  <AppText variant="bodySmall" color={colors.text.secondary}>
+                    This achievement has not been shared with any trainers.
+                  </AppText>
+                ) : (
+                  activeGoalShares.map((share) => {
+                    const trainerName = getTrainerName(share.trainer_id);
+
+                    return (
+                      <View
+                        key={share.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: spacing.md,
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <AppText variant="bodyMedium">
+                            {trainerName}
+                          </AppText>
+                          <AppText
+                            variant="caption"
+                            color={colors.text.secondary}
+                          >
+                            Has access to this achievement
+                          </AppText>
+                        </View>
+                        <Button
+                          size="small"
+                          variant="outline"
+                          loading={revokeMutation.isPending}
+                          disabled={revokeMutation.isPending}
+                          onPress={() =>
+                            confirmAchievementRevoke(share.id, trainerName)
+                          }
+                        >
+                          Revoke
+                        </Button>
+                      </View>
+                    );
+                  })
+                )}
+
+                <Button
+                  fullWidth
+                  variant="outline"
+                  onPress={openAchievementSharing}
+                  disabled={
+                    shareMutation.isPending || revokeMutation.isPending
+                  }
+                >
+                  Share with a trainer
+                </Button>
+              </Card>
+            ) : null}
+
             <View style={{ gap: spacing.sm }}>
               <AppText variant="bodyMedium" color={colors.text.primary}>
                 Manage goal
@@ -620,6 +828,159 @@ export default function FitnessGoalDetailScreen() {
           </>
         )}
       </ScrollView>
+
+      <BottomSheet
+        visible={sharingSheetVisible}
+        closeDisabled={shareMutation.isPending || revokeMutation.isPending}
+        onClose={() => setSharingSheetVisible(false)}
+        title="Share achievement"
+        subtitle="Choose a published TRAINR trainer. Your achievement remains private until you confirm sharing."
+        footer={
+          <Button
+            fullWidth
+            loading={shareMutation.isPending}
+            disabled={
+              !selectedTrainerId ||
+              shareMutation.isPending ||
+              revokeMutation.isPending ||
+              sharesLoading ||
+              sharesError ||
+              trainersLoading ||
+              trainersError
+            }
+            onPress={confirmAchievementShare}
+          >
+            Share achievement
+          </Button>
+        }
+      >
+        <AppText variant="bodyMedium">Trainers with access</AppText>
+
+        {sharesLoading ? (
+          <ActivityIndicator color={colors.brand.red} />
+        ) : sharesError ? (
+          <View style={{ gap: spacing.sm }}>
+            <AppText variant="bodySmall" color={colors.text.secondary}>
+              Unable to load current sharing permissions.
+            </AppText>
+            <Button
+              size="small"
+              variant="outline"
+              onPress={() => {
+                void refetchAchievementShares();
+              }}
+            >
+              Retry permissions
+            </Button>
+          </View>
+        ) : activeGoalShares.length === 0 ? (
+          <AppText variant="bodySmall" color={colors.text.secondary}>
+            This achievement has not been shared with anyone.
+          </AppText>
+        ) : (
+          activeGoalShares.map((share) => (
+            <AppText key={share.id} variant="bodySmall">
+              {getTrainerName(share.trainer_id)}
+            </AppText>
+          ))
+        )}
+
+        <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+          <AppText variant="bodyMedium">Share with a trainer</AppText>
+
+          {trainersLoading ? (
+            <ActivityIndicator color={colors.brand.red} />
+          ) : trainersError ? (
+            <View style={{ gap: spacing.sm }}>
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                Unable to load eligible trainers. Please try again.
+              </AppText>
+              <Button
+                size="small"
+                variant="outline"
+                onPress={() => {
+                  void refetchTrainers();
+                }}
+              >
+                Retry trainers
+              </Button>
+            </View>
+          ) : eligibleTrainers.length === 0 ? (
+            <AppText variant="bodySmall" color={colors.text.secondary}>
+              No eligible published trainers are currently available.
+            </AppText>
+          ) : (
+            eligibleTrainers.map((trainer) => {
+              const trainerName =
+                [trainer.first_name, trainer.last_name]
+                  .filter(Boolean)
+                  .join(' ') || 'TRAINR trainer';
+              const isSelected = selectedTrainerId === trainer.trainer_id;
+              const alreadyShared = activeGoalShares.some(
+                (share) => share.trainer_id === trainer.trainer_id,
+              );
+
+              return (
+                <Pressable
+                  key={trainer.trainer_id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Share with ${trainerName}`}
+                  accessibilityState={{
+                    selected: isSelected,
+                    disabled: alreadyShared,
+                  }}
+                  disabled={alreadyShared || shareMutation.isPending}
+                  onPress={() => setSelectedTrainerId(trainer.trainer_id)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: spacing.md,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: isSelected
+                      ? colors.brand.red
+                      : colors.border.default,
+                    backgroundColor: isSelected
+                      ? colors.background.tertiary
+                      : colors.background.primary,
+                    opacity: alreadyShared ? 0.55 : 1,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="bodyMedium">{trainerName}</AppText>
+                    {alreadyShared ? (
+                      <AppText
+                        variant="caption"
+                        color={colors.text.secondary}
+                      >
+                        Already has access
+                      </AppText>
+                    ) : null}
+                  </View>
+                  <AppText
+                    variant="caption"
+                    color={
+                      isSelected ? colors.brand.red : colors.text.secondary
+                    }
+                  >
+                    {alreadyShared
+                      ? 'Shared'
+                      : isSelected
+                        ? 'Selected'
+                        : 'Select'}
+                  </AppText>
+                </Pressable>
+              );
+            })
+          )}
+        </View>
+
+        <AppText variant="caption" color={colors.text.secondary}>
+          Sharing an achievement does not grant chat access. You can revoke
+          access at any time.
+        </AppText>
+      </BottomSheet>
     </SafeAreaView>
   );
 }

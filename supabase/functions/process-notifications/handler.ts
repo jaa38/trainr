@@ -18,14 +18,16 @@ type NotificationEvent =
   | "refund_completed"
   | "refund_failed"
   | "refund_rejected"
-  | "refund_reversed";
+  | "refund_reversed"
+  | "new_chat_message";
 
 type NotificationPreference =
   | "booking_updates"
   | "session_reminders"
   | "workout_updates"
   | "feedback_updates"
-  | "post_session_followups";
+  | "post_session_followups"
+  | "chat_messages";
 
 type NotificationRow = {
   id: string;
@@ -122,6 +124,7 @@ const preferenceByEvent: Record<
   workout_assigned: "workout_updates",
   trainer_feedback_created: "feedback_updates",
   post_session_followup: "post_session_followups",
+  new_chat_message: "chat_messages",
 };
 
 const permanentExpoErrors = new Set([
@@ -273,6 +276,12 @@ function getNotificationCopy(
       return {
         title: "Time to review your workout",
         body: "Take a moment to reflect on your completed workout.",
+      };
+
+    case "new_chat_message":
+      return {
+        title: "New message",
+        body: "You have received a new message.",
       };
   }
 }
@@ -449,6 +458,96 @@ async function processNotification(
         );
 
         return "skipped";
+      }
+    }
+
+    // Validate chat notifications before creating history or sending push.
+    if (notification.event_type === "new_chat_message") {
+      const payload = notification.payload ?? {};
+      const conversationId = payload.conversation_id;
+      const messageId = payload.message_id;
+
+      const isUuid = (value: unknown): value is string =>
+        typeof value === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+          .test(value);
+
+      if (
+        notification.entity_type !== "conversation" ||
+        !isUuid(notification.entity_id) ||
+        !isUuid(conversationId) ||
+        !isUuid(messageId) ||
+        !isUuid(notification.recipient_id) ||
+        notification.entity_id !== conversationId
+      ) {
+        await cancelNotification(
+          client,
+          notification,
+          workerId,
+          "invalid chat message reference",
+        );
+
+        return "skipped";
+      }
+
+      const { data: chatMessage, error: chatMessageError } = await client
+        .from("messages")
+        .select("id, conversation_id, sender_id")
+        .eq("id", messageId)
+        .eq("conversation_id", conversationId)
+        .maybeSingle();
+
+      if (chatMessageError) {
+        throw new Error(
+          `Could not validate chat message notification: ${chatMessageError.message}`,
+        );
+      }
+
+      if (
+        !chatMessage ||
+        !isUuid(chatMessage.sender_id) ||
+        chatMessage.sender_id === notification.recipient_id
+      ) {
+        await cancelNotification(
+          client,
+          notification,
+          workerId,
+          "invalid chat message",
+        );
+
+        return "skipped";
+      }
+
+      // Both the sender and recipient must belong to this conversation.
+      for (
+        const participantId of [
+          chatMessage.sender_id,
+          notification.recipient_id,
+        ]
+      ) {
+        const { data: participant, error: participantError } = await client
+          .from("conversation_participants")
+          .select("user_id")
+          .eq("conversation_id", conversationId)
+          .eq("user_id", participantId)
+          .maybeSingle();
+
+        if (participantError) {
+          throw new Error(
+            `Could not validate chat conversation participant: ${participantError.message}`,
+          );
+        }
+
+        if (!participant) {
+          await cancelNotification(
+            client,
+            notification,
+            workerId,
+            "invalid chat conversation participant",
+          );
+
+          return "skipped";
+        }
       }
     }
 
@@ -669,9 +768,14 @@ async function processNotification(
           entityType: notification.entity_type,
           entityId: notification.entity_id,
 
-          // Preserve refund identifiers and financial metadata in the push.
-          // The worker does not interpret or modify these values.
-          payload: notification.payload ?? {},
+          // Chat pushes contain routing metadata only, never message content.
+          // Preserve existing payloads for every non-chat notification.
+          payload: notification.event_type === "new_chat_message"
+            ? {
+              conversationId: notification.entity_id,
+              messageId: notification.payload?.message_id,
+            }
+            : notification.payload ?? {},
         },
       }));
 

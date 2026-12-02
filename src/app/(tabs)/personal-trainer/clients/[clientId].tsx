@@ -14,6 +14,7 @@ import { AppText } from '@/components/AppText';
 import { BottomSheet } from '@/components/BottomSheet';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/AuthProvider';
+import { useSharedAchievements } from '@/hooks/trainer/useSharedAchievements';
 
 import {
     assignWorkoutPlan,
@@ -74,7 +75,12 @@ type ClientPayment = {
 };
 
 type ClientDetailTab =
-  'overview' | 'sessions' | 'payments' | 'programmes' | 'feedback';
+  | 'overview'
+  | 'achievements'
+  | 'sessions'
+  | 'payments'
+  | 'programmes'
+  | 'feedback';
 
 type ClientDetails = {
   profile: ClientProfile;
@@ -202,6 +208,17 @@ export default function ClientDetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { colors, spacing } = useTrainrTheme();
+
+  const {
+    data: sharedAchievements = [],
+    isLoading: achievementsLoading,
+    isError: achievementsError,
+    refetch: refetchAchievements,
+  } = useSharedAchievements(user?.id);
+
+  const clientAchievements = sharedAchievements.filter(
+    (achievement) => achievement.owner_id === clientId,
+  );
 
   const [details, setDetails] = useState<ClientDetails | null>(null);
   const [activeTab, setActiveTab] = useState<ClientDetailTab>('overview');
@@ -727,6 +744,7 @@ export default function ClientDetailScreen() {
                     { key: 'sessions', label: 'Sessions' },
                     { key: 'payments', label: 'Payments' },
                     { key: 'programmes', label: 'Programmes' },
+                    { key: 'achievements', label: 'Achievements' },
                     { key: 'feedback', label: 'Feedback' },
                   ] as const
                 ).map((tab) => {
@@ -766,6 +784,166 @@ export default function ClientDetailScreen() {
             {activeTab === 'overview' && (
               <>
               </>
+            )}
+
+            {/* Shared achievements tab */}
+            {activeTab === 'achievements' && (
+              <View style={{ gap: spacing.md }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  SHARED ACHIEVEMENTS
+                </AppText>
+
+                <AppText variant="bodySmall" color={colors.text.secondary}>
+                  Achievements this client has explicitly shared with you.
+                </AppText>
+
+                {achievementsLoading ? (
+                  <View style={{ padding: spacing.lg, alignItems: 'center' }}>
+                    <ActivityIndicator color={colors.brand.red} />
+                    <AppText variant="bodySmall" color={colors.text.secondary}>
+                      Loading shared achievements...
+                    </AppText>
+                  </View>
+                ) : achievementsError ? (
+                  <View
+                    style={{
+                      padding: spacing.lg,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: colors.border.default,
+                      backgroundColor: colors.background.secondary,
+                      gap: spacing.sm,
+                    }}
+                  >
+                    <AppText variant="body" color={colors.text.secondary}>
+                      We couldn't load this client's shared achievements.
+                    </AppText>
+                    <Button
+                      variant="outline"
+                      onPress={() => {
+                        void refetchAchievements();
+                      }}
+                    >
+                      Try again
+                    </Button>
+                  </View>
+                ) : clientAchievements.length === 0 ? (
+                  <View
+                    style={{
+                      padding: spacing.lg,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: colors.border.default,
+                      backgroundColor: colors.background.secondary,
+                      gap: spacing.sm,
+                    }}
+                  >
+                    <AppText variant="bodyMedium" color={colors.text.primary}>
+                      No shared achievements yet
+                    </AppText>
+                    <AppText variant="bodySmall" color={colors.text.secondary}>
+                      When this client shares a personal record or completed
+                      goal with you, it will appear here.
+                    </AppText>
+                  </View>
+                ) : (
+                  <View style={{ gap: spacing.md }}>
+                    {clientAchievements.map((achievement) => {
+                      const snapshot = achievement.achievement_snapshot;
+                      const isPersonalRecord =
+                        snapshot.achievement_type === 'personal_record';
+
+                      const detailLabel =
+                        snapshot.achievement_type === 'personal_record'
+                          ? snapshot.record_type.replace(/_/g, ' ')
+                          : snapshot.goal_type.replace(/_/g, ' ');
+
+                      return (
+                        <View
+                          key={achievement.share_id}
+                          style={{
+                            padding: spacing.md,
+                            borderRadius: 16,
+                            borderWidth: 1,
+                            borderColor: colors.border.default,
+                            backgroundColor: colors.background.secondary,
+                            gap: spacing.sm,
+                          }}
+                        >
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: spacing.sm,
+                            }}
+                          >
+                            <AppText
+                              variant="caption"
+                              color={colors.brand.red}
+                              style={{ fontWeight: '700' }}
+                            >
+                              {isPersonalRecord ? 'PERSONAL RECORD' : 'COMPLETED GOAL'}
+                            </AppText>
+                          </View>
+
+                          <AppText variant="h3" color={colors.text.primary}>
+                            {snapshot.title}
+                          </AppText>
+
+                          <AppText
+                            variant="bodySmall"
+                            color={colors.text.secondary}
+                          >
+                            {detailLabel}
+                          </AppText>
+
+                          {snapshot.achievement_type === 'personal_record' ? (
+                            <AppText variant="h1" color={colors.brand.red}>
+                              {snapshot.record_value} {snapshot.measurement_unit}
+                            </AppText>
+                          ) : (
+                            <View style={{ gap: spacing.xs }}>
+                              <AppText variant="body" color={colors.text.primary}>
+                                Target: {snapshot.target_value}
+                                {snapshot.measurement_unit
+                                  ? ` ${snapshot.measurement_unit}`
+                                  : ''}
+                              </AppText>
+                              {snapshot.current_value !== null ? (
+                                <AppText
+                                  variant="bodySmall"
+                                  color={colors.text.secondary}
+                                >
+                                  Recorded value: {snapshot.current_value}
+                                  {snapshot.measurement_unit
+                                    ? ` ${snapshot.measurement_unit}`
+                                    : ''}
+                                </AppText>
+                              ) : null}
+                            </View>
+                          )}
+
+                          <View
+                            style={{
+                              height: 1,
+                              backgroundColor: colors.border.default,
+                            }}
+                          />
+
+                          <AppText variant="caption" color={colors.text.tertiary}>
+                            Achieved {formatDate(snapshot.achieved_at)}
+                          </AppText>
+
+                          <AppText variant="caption" color={colors.text.tertiary}>
+                            Shared {formatDate(achievement.shared_at)}
+                          </AppText>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
             )}
 
             {/* Sessions tab */}

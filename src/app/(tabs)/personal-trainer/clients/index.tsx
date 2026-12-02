@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   TextInput,
@@ -14,6 +15,14 @@ import { AppText } from '@/components/AppText';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTrainrTheme } from '@/theme';
+import {
+  useTrainerRelationshipMutations,
+} from '@/hooks/chat/useTrainerRelationshipMutations';
+import {
+  useTrainerRelationships,
+} from '@/hooks/chat/useTrainerRelationships';
+import { createOrGetConversation } from '@/services/chat';
+import type { TrainerRelationship } from '@/types/chat';
 
 type ClientStatus = 'Active' | 'Pending';
 
@@ -27,6 +36,7 @@ type Client = {
 };
 
 type Filter = 'All' | 'Active' | 'Pending';
+type ClientTab = 'Relationships' | 'Clients';
 
 type BookingRow = {
   id: string;
@@ -43,6 +53,12 @@ type ProfileRow = {
 type FitnessGoalRow = {
   user_id: string;
   goal: string;
+};
+
+type RelationshipProfileRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
 };
 
 const filters: Filter[] = ['All', 'Active', 'Pending'];
@@ -79,13 +95,24 @@ function getGoalLabel(goals: string[]) {
 export default function ClientsScreen() {
   const { colors, spacing } = useTrainrTheme();
   const { user } = useAuth();
+  const { relationshipsQuery } = useTrainerRelationships();
+  const { respondMutation, endMutation } =
+    useTrainerRelationshipMutations();
 
+  const [relationshipProfiles, setRelationshipProfiles] = useState<
+    Record<string, string>
+  >({});
+  const [isLoadingRelationshipProfiles, setIsLoadingRelationshipProfiles] =
+    useState(false);
+  const [relationshipProfileError, setRelationshipProfileError] =
+    useState<string | null>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<Filter>('All');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<ClientTab>('Relationships');
 
   useEffect(() => {
     let isActive = true;
@@ -215,6 +242,172 @@ export default function ClientsScreen() {
       isActive = false;
     };
   }, [user, reloadKey]);
+
+  const trainerRelationships = useMemo(
+    () =>
+      (relationshipsQuery.data ?? []).filter(
+        (relationship) =>
+          relationship.trainer_id === user?.id &&
+          (relationship.status === 'pending' ||
+            relationship.status === 'active'),
+      ),
+    [relationshipsQuery.data, user?.id],
+  );
+
+  const relationshipUserIds = useMemo(
+    () =>
+      [...new Set(
+        trainerRelationships.map(
+          (relationship) => relationship.gym_goer_id,
+        ),
+      )].sort(),
+    [trainerRelationships],
+  );
+
+  const relationshipUserIdsKey = relationshipUserIds.join(',');
+
+  const filteredRelationships = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return trainerRelationships.filter((relationship) => {
+      const memberName =
+        relationshipProfiles[relationship.gym_goer_id] ??
+        'TRAINR member';
+
+      return memberName.toLowerCase().includes(query);
+    });
+  }, [trainerRelationships, relationshipProfiles, search]);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadRelationshipProfiles() {
+      if (relationshipUserIds.length === 0) {
+        setRelationshipProfiles({});
+        setRelationshipProfileError(null);
+        setIsLoadingRelationshipProfiles(false);
+        return;
+      }
+
+      setIsLoadingRelationshipProfiles(true);
+      setRelationshipProfileError(null);
+
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('id, first_name, last_name')
+          .in('id', relationshipUserIds);
+
+        if (error) throw error;
+
+        const profiles = (data ?? []) as RelationshipProfileRow[];
+        const names = Object.fromEntries(
+          profiles.map((profile) => {
+            const name = [
+              profile.first_name?.trim(),
+              profile.last_name?.trim(),
+            ]
+              .filter(Boolean)
+              .join(' ');
+
+            return [profile.id, name || 'TRAINR member'];
+          }),
+        );
+
+        if (isActive) {
+          setRelationshipProfiles(names);
+        }
+      } catch (error) {
+        console.error(
+          '[Trainer Relationships] Failed to load member profiles:',
+          error,
+        );
+
+        if (isActive) {
+          setRelationshipProfileError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to load coaching relationship details.',
+          );
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingRelationshipProfiles(false);
+        }
+      }
+    }
+
+    void loadRelationshipProfiles();
+
+    return () => {
+      isActive = false;
+    };
+  }, [relationshipUserIdsKey]);
+
+  async function handleRelationshipResponse(
+    relationshipId: string,
+    response: 'accepted' | 'declined',
+  ) {
+    try {
+      await respondMutation.mutateAsync({ relationshipId, response });
+      Alert.alert(
+        response === 'accepted' ? 'Request accepted' : 'Request declined',
+        response === 'accepted'
+          ? 'The coaching relationship is now active.'
+          : 'The coaching request has been declined.',
+      );
+    } catch (error) {
+      Alert.alert(
+        'Unable to update request',
+        error instanceof Error
+          ? error.message
+          : 'Please try again.',
+      );
+    }
+  }
+
+  function confirmEndRelationship(relationship: TrainerRelationship) {
+    const memberName =
+      relationshipProfiles[relationship.gym_goer_id] ?? 'this member';
+
+    Alert.alert(
+      'End coaching relationship?',
+      `Are you sure you want to end your coaching relationship with ${memberName}?`,
+      [
+        { text: 'Keep relationship', style: 'cancel' },
+        {
+          text: 'End relationship',
+          style: 'destructive',
+          onPress: () => {
+            void endMutation.mutateAsync(relationship.id).catch((error) => {
+              Alert.alert(
+                'Unable to end relationship',
+                error instanceof Error
+                  ? error.message
+                  : 'Please try again.',
+              );
+            });
+          },
+        },
+      ],
+    );
+  }
+
+  async function openRelationshipChat(relationship: TrainerRelationship) {
+    try {
+      const conversationId = await createOrGetConversation(
+        relationship.gym_goer_id,
+      );
+      router.push(`/(tabs)/chat/${conversationId}` as never);
+    } catch (error) {
+      Alert.alert(
+        'Unable to open chat',
+        error instanceof Error
+          ? error.message
+          : 'Please try again.',
+      );
+    }
+  }
 
   const filteredClients = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -347,8 +540,320 @@ export default function ClientsScreen() {
           )}
         </View>
 
-        {/* Filters */}
-        <View style={{ gap: spacing.md }}>
+        {/* Workspace Tabs */}
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {([
+            { label: 'Relationships', count: trainerRelationships.length },
+            { label: 'Clients', count: clients.length },
+          ] as const).map((tab) => {
+            const selected = activeTab === tab.label;
+
+            return (
+              <Pressable
+                key={tab.label}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setActiveTab(tab.label)}
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: spacing.sm,
+                  paddingVertical: spacing.md,
+                  borderRadius: 14,
+                  borderWidth: selected ? 0 : 1,
+                  borderColor: colors.border.default,
+                  backgroundColor: selected
+                    ? colors.brand.red
+                    : colors.background.secondary,
+                }}
+              >
+                <AppText
+                  variant="button"
+                  color={selected ? '#FFFFFF' : colors.text.secondary}
+                >
+                  {tab.label}
+                </AppText>
+
+                <View
+                  style={{
+                    minWidth: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    paddingHorizontal: 6,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: selected
+                      ? 'rgba(255,255,255,0.2)'
+                      : colors.background.primary,
+                  }}
+                >
+                  <AppText
+                    variant="caption"
+                    color={selected ? '#FFFFFF' : colors.text.secondary}
+                  >
+                    {tab.count}
+                  </AppText>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Relationships Tab */}
+        {activeTab === 'Relationships' && (
+          <View style={{ gap: spacing.md }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <AppText variant="h3" color={colors.text.primary}>
+              COACHING RELATIONSHIPS
+            </AppText>
+
+            <AppText variant="caption" color={colors.text.secondary}>
+              {trainerRelationships.length} active / pending
+            </AppText>
+          </View>
+
+          {relationshipsQuery.isLoading && (
+            <View
+              style={{
+                alignItems: 'center',
+                padding: spacing.lg,
+                gap: spacing.sm,
+              }}
+            >
+              <ActivityIndicator color={colors.brand.red} />
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                Loading coaching relationships...
+              </AppText>
+            </View>
+          )}
+
+          {relationshipsQuery.isError && (
+            <View
+              style={{
+                padding: spacing.md,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+                backgroundColor: colors.background.secondary,
+                gap: spacing.sm,
+              }}
+            >
+              <AppText variant="body" color={colors.text.secondary}>
+                Unable to load coaching relationships.
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void relationshipsQuery.refetch()}
+              >
+                <AppText variant="button" color={colors.brand.red}>
+                  Try again
+                </AppText>
+              </Pressable>
+            </View>
+          )}
+
+          {!relationshipsQuery.isLoading &&
+            !relationshipsQuery.isError &&
+            isLoadingRelationshipProfiles && (
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                Loading member details...
+              </AppText>
+            )}
+
+          {!relationshipsQuery.isLoading &&
+            !relationshipsQuery.isError &&
+            relationshipProfileError && (
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                {relationshipProfileError}
+              </AppText>
+            )}
+
+          {!relationshipsQuery.isLoading &&
+            !relationshipsQuery.isError &&
+            filteredRelationships.length === 0 && (
+              <View
+                style={{
+                  padding: spacing.lg,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: colors.border.default,
+                  backgroundColor: colors.background.secondary,
+                }}
+              >
+                <AppText variant="body" color={colors.text.secondary}>
+                  No coaching requests or active relationships yet.
+                </AppText>
+              </View>
+            )}
+
+          {!relationshipsQuery.isLoading &&
+            !relationshipsQuery.isError &&
+            filteredRelationships.map((relationship) => {
+              const memberName =
+                relationshipProfiles[relationship.gym_goer_id] ??
+                'TRAINR member';
+              const isPending = relationship.status === 'pending';
+
+              return (
+                <View
+                  key={relationship.id}
+                  style={{
+                    padding: spacing.md,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: colors.border.default,
+                    backgroundColor: colors.background.secondary,
+                    gap: spacing.md,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                    }}
+                  >
+                    <View style={{ flex: 1, gap: spacing.xs }}>
+                      <AppText variant="h3" color={colors.text.primary}>
+                        {memberName}
+                      </AppText>
+                      <AppText variant="caption" color={colors.text.secondary}>
+                        {isPending
+                          ? 'Incoming coaching request'
+                          : 'Active coaching relationship'}
+                      </AppText>
+                    </View>
+
+                    <View
+                      style={{
+                        paddingHorizontal: spacing.sm,
+                        paddingVertical: spacing.xs,
+                        borderRadius: 8,
+                        backgroundColor: colors.brand.redLight,
+                      }}
+                    >
+                      <AppText variant="caption" color={colors.brand.red}>
+                        {isPending ? 'Pending' : 'Active'}
+                      </AppText>
+                    </View>
+                  </View>
+
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      gap: spacing.sm,
+                    }}
+                  >
+                    {isPending ? (
+                      <>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Accept coaching request from ${memberName}`}
+                          disabled={respondMutation.isPending}
+                          onPress={() =>
+                            void handleRelationshipResponse(
+                              relationship.id,
+                              'accepted',
+                            )
+                          }
+                          style={{
+                            paddingHorizontal: spacing.md,
+                            paddingVertical: spacing.sm,
+                            borderRadius: 10,
+                            backgroundColor: colors.brand.red,
+                            opacity: respondMutation.isPending ? 0.6 : 1,
+                          }}
+                        >
+                          <AppText variant="button" color="#FFFFFF">
+                            Accept
+                          </AppText>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Decline coaching request from ${memberName}`}
+                          disabled={respondMutation.isPending}
+                          onPress={() =>
+                            void handleRelationshipResponse(
+                              relationship.id,
+                              'declined',
+                            )
+                          }
+                          style={{
+                            paddingHorizontal: spacing.md,
+                            paddingVertical: spacing.sm,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: colors.border.default,
+                            opacity: respondMutation.isPending ? 0.6 : 1,
+                          }}
+                        >
+                          <AppText variant="button" color={colors.text.secondary}>
+                            Decline
+                          </AppText>
+                        </Pressable>
+                      </>
+                    ) : (
+                      <>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Message ${memberName}`}
+                          onPress={() => void openRelationshipChat(relationship)}
+                          style={{
+                            paddingHorizontal: spacing.md,
+                            paddingVertical: spacing.sm,
+                            borderRadius: 10,
+                            backgroundColor: colors.brand.red,
+                          }}
+                        >
+                          <AppText variant="button" color="#FFFFFF">
+                            Message
+                          </AppText>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`End coaching relationship with ${memberName}`}
+                          disabled={endMutation.isPending}
+                          onPress={() => confirmEndRelationship(relationship)}
+                          style={{
+                            paddingHorizontal: spacing.md,
+                            paddingVertical: spacing.sm,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: colors.border.default,
+                            opacity: endMutation.isPending ? 0.6 : 1,
+                          }}
+                        >
+                          <AppText variant="button" color={colors.text.secondary}>
+                            End relationship
+                          </AppText>
+                        </Pressable>
+                      </>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+        </View>
+
+        )}
+
+        {/* Clients Tab */}
+        {activeTab === 'Clients' && (
+          <View style={{ gap: spacing.lg }}>
+            {/* Filters */}
+            <View style={{ gap: spacing.md }}>
           <AppText variant="h3" color={colors.text.primary}>
             YOUR CLIENTS
           </AppText>
@@ -610,6 +1115,8 @@ export default function ClientsScreen() {
                 </AppText>
               </Pressable>
             )}
+          </View>
+        )}
           </View>
         )}
       </ScrollView>

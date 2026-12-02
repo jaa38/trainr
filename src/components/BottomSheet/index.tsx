@@ -24,6 +24,7 @@ type BottomSheetProps = {
   contentStyle?: StyleProp<ViewStyle>;
   scrollViewProps?: ScrollViewProps;
   testID?: string;
+  closeDisabled?: boolean;
 };
 
 export function BottomSheet({
@@ -38,6 +39,7 @@ export function BottomSheet({
   contentStyle,
   scrollViewProps,
   testID,
+  closeDisabled = false,
 }: BottomSheetProps) {
   const theme = useTrainrTheme();
   const { colors, spacing } = theme;
@@ -82,8 +84,8 @@ export function BottomSheet({
       animationType="slide"
       presentationStyle="overFullScreen"
       statusBarTranslucent
-      onRequestClose={onClose}
-      testID={testID}
+      onRequestClose={closeDisabled ? undefined : onClose}
+      testID={testID ?? "bottom-sheet-modal"}
     >
       <View
         style={{
@@ -93,7 +95,10 @@ export function BottomSheet({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close bottom sheet"
+          accessibilityLabel="Dismiss bottom sheet"
+          testID="bottom-sheet-backdrop"
+          accessibilityState={{ disabled: closeDisabled }}
+          disabled={closeDisabled}
           onPress={onClose}
           style={{
             ...({
@@ -164,6 +169,9 @@ export function BottomSheet({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close bottom sheet"
+                testID="bottom-sheet-close-button"
+                accessibilityState={{ disabled: closeDisabled }}
+                disabled={closeDisabled}
                 hitSlop={10}
                 onPress={onClose}
                 style={{

@@ -45,7 +45,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "TRAINR needs access to your photos so you can add a profile picture.",
+          "photosPermission": "TRAINR needs access to your photos so you can record and track your fitness progress.",
           "cameraPermission": "TRAINR needs camera access so you can take a profile picture.",
           "microphonePermission": false
         }

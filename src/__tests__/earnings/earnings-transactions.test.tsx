@@ -10,6 +10,10 @@ import type {
   TrainerTransactionHistoryParams,
 } from '@/types/transactions';
 
+jest.mock('@/components/notifications/NotificationBell', () => ({
+  NotificationBell: () => null,
+}));
+
 jest.mock('@/hooks/earnings/useTrainerEarnings', () => ({
   TRAINER_EARNINGS_QUERY_ENABLED: false,
   useTrainerEarnings: jest.fn(),
@@ -25,6 +29,14 @@ jest.mock('@/theme', () => ({
       background: {
         primary: '#FFFFFF',
         secondary: '#F5F5F5',
+      },
+      surface: {
+        default: '#FFFFFF',
+        subtle: '#FAFAFA',
+        muted: '#F5F5F5',
+        elevated: '#FAFAFA',
+        brand: '#D71920',
+        dark: '#0B0B0B',
       },
       brand: {
         red: '#D71920',
@@ -147,8 +159,8 @@ async function renderEarningsScreen(): Promise<RenderResult> {
 
 async function openTransactionsTab() {
   await fireEvent.press(
-    getView().getByRole('button', {
-      name: 'Transactions',
+    getView().getByRole('tab', {
+      name: 'Transactions tab',
     }),
   );
 }

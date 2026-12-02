@@ -43,6 +43,17 @@ function createDependencies(options: {
   preferences?: Record<string, unknown> | null;
   payment?: { status: string; superseded_by: string | null } | null;
   paymentError?: string;
+  chatMessage?: {
+    id: string;
+    conversation_id: string;
+    sender_id: string;
+  } | null;
+  chatMessageError?: string;
+  participants?: {
+    conversation_id: string;
+    user_id: string;
+  }[];
+  participantError?: string;
   tokens?: { id: string; expo_push_token: string }[];
   deliveryRecords?: DeliveryRecord[];
   rpcError?: string;
@@ -239,10 +250,40 @@ function createDependencies(options: {
             };
           }
 
-          return {
-            data: options.preferences ?? null,
-            error: null,
-          };
+          if (table === "messages") {
+            return {
+              data: options.chatMessage ?? null,
+              error: options.chatMessageError
+                ? { message: options.chatMessageError }
+                : null,
+            };
+          }
+
+          if (table === "conversation_participants") {
+            const participant = (options.participants ?? []).find(
+              (record) =>
+                matchesFilters(
+                  record as unknown as Record<string, unknown>,
+                  filters,
+                ),
+            );
+
+            return {
+              data: participant ?? null,
+              error: options.participantError
+                ? { message: options.participantError }
+                : null,
+            };
+          }
+
+          if (table === "notification_preferences") {
+            return {
+              data: options.preferences ?? null,
+              error: null,
+            };
+          }
+
+          return { data: null, error: null };
         },
 
         then: (
@@ -681,6 +722,270 @@ Deno.test("sends a notification and completes the attempt", async () => {
 
   assertEquals(args.p_outcome, "accepted");
   assertEquals(args.p_expo_ticket_id, "expo-ticket-1-1");
+});
+
+Deno.test("sends chat notifications with routing metadata only", async () => {
+  const conversationId = "11111111-1111-4111-8111-111111111111";
+  const messageId = "22222222-2222-4222-8222-222222222222";
+  const senderId = "33333333-3333-4333-8333-333333333333";
+  const recipientId = "44444444-4444-4444-8444-444444444444";
+
+  const { dependencies, historyWrites, fetchCalls } = createDependencies({
+    notifications: [
+      createNotification({
+        event_type: "new_chat_message",
+        recipient_id: recipientId,
+        entity_type: "conversation",
+        entity_id: conversationId,
+        payload: {
+          conversation_id: conversationId,
+          message_id: messageId,
+          body: "This private message must never appear in a push payload.",
+          preview: "Private message preview",
+        },
+      }),
+    ],
+    chatMessage: {
+      id: messageId,
+      conversation_id: conversationId,
+      sender_id: senderId,
+    },
+    participants: [
+      { conversation_id: conversationId, user_id: senderId },
+      { conversation_id: conversationId, user_id: recipientId },
+    ],
+    tokens: [
+      {
+        id: "token-1",
+        expo_push_token: "ExponentPushToken[test-device]",
+      },
+    ],
+  });
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+
+  assertEquals(response.status, 200);
+  assertEquals(historyWrites.length, 1);
+  assertEquals(fetchCalls.length, 1);
+
+  const history = historyWrites[0].values as Record<string, unknown>;
+  assertEquals(history.title, "New message");
+  assertEquals(history.body, "You have received a new message.");
+
+  const pushMessage = fetchCalls[0].messages[0] as Record<string, unknown>;
+  const pushData = pushMessage.data as Record<string, unknown>;
+  assertEquals(pushData.eventType, "new_chat_message");
+  assertEquals(pushData.entityType, "conversation");
+  assertEquals(pushData.entityId, conversationId);
+  assertEquals(pushData.payload, {
+    conversationId,
+    messageId,
+  });
+
+  const serialisedPush = JSON.stringify(pushMessage);
+  assertEquals(serialisedPush.includes("private message"), false);
+  assertEquals(serialisedPush.includes("This private message"), false);
+});
+
+const chatTestConversationId = "55555555-5555-4555-8555-555555555555";
+const chatTestMessageId = "66666666-6666-4666-8666-666666666666";
+const chatTestSenderId = "77777777-7777-4777-8777-777777777777";
+const chatTestRecipientId = "88888888-8888-4888-8888-888888888888";
+
+function createValidChatNotification() {
+  return createNotification({
+    event_type: "new_chat_message",
+    recipient_id: chatTestRecipientId,
+    entity_type: "conversation",
+    entity_id: chatTestConversationId,
+    payload: {
+      conversation_id: chatTestConversationId,
+      message_id: chatTestMessageId,
+    },
+  });
+}
+
+function createValidChatValidationOptions() {
+  return {
+    notifications: [createValidChatNotification()],
+    chatMessage: {
+      id: chatTestMessageId,
+      conversation_id: chatTestConversationId,
+      sender_id: chatTestSenderId,
+    },
+    participants: [
+      { conversation_id: chatTestConversationId, user_id: chatTestSenderId },
+      { conversation_id: chatTestConversationId, user_id: chatTestRecipientId },
+    ],
+    tokens: [{
+      id: "token-1",
+      expo_push_token: "ExponentPushToken[test-device]",
+    }],
+  };
+}
+
+Deno.test("cancels chat notification when the referenced message is missing", async () => {
+  const { dependencies, historyWrites, fetchCalls, updates } =
+    createDependencies({
+      ...createValidChatValidationOptions(),
+      chatMessage: null,
+    });
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+  const result = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(result.skipped, 1);
+  assertEquals(historyWrites.length, 0);
+  assertEquals(fetchCalls.length, 0);
+  assertEquals(
+    (updates.find((update) => update.table === "notification_outbox")
+      ?.values as Record<string, unknown>)?.status,
+    "cancelled",
+  );
+});
+
+Deno.test("cancels chat notification when recipient is not a conversation participant", async () => {
+  const { dependencies, historyWrites, fetchCalls, updates } =
+    createDependencies({
+      ...createValidChatValidationOptions(),
+      participants: [{
+        conversation_id: chatTestConversationId,
+        user_id: chatTestSenderId,
+      }],
+    });
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+  const result = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(result.skipped, 1);
+  assertEquals(historyWrites.length, 0);
+  assertEquals(fetchCalls.length, 0);
+  assertEquals(
+    (updates.find((update) => update.table === "notification_outbox")
+      ?.values as Record<string, unknown>)?.status,
+    "cancelled",
+  );
+});
+
+Deno.test("cancels chat notification when sender is not a conversation participant", async () => {
+  const { dependencies, historyWrites, fetchCalls, updates } =
+    createDependencies({
+      ...createValidChatValidationOptions(),
+      participants: [{
+        conversation_id: chatTestConversationId,
+        user_id: chatTestRecipientId,
+      }],
+    });
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+  const result = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(result.skipped, 1);
+  assertEquals(historyWrites.length, 0);
+  assertEquals(fetchCalls.length, 0);
+  assertEquals(
+    (updates.find((update) => update.table === "notification_outbox")
+      ?.values as Record<string, unknown>)?.status,
+    "cancelled",
+  );
+});
+
+Deno.test("retries chat notification when message validation lookup fails", async () => {
+  const { dependencies, calls, historyWrites, fetchCalls } = createDependencies(
+    {
+      ...createValidChatValidationOptions(),
+      chatMessageError: "temporary message lookup failure",
+    },
+  );
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+  const result = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(result.failed, 1);
+  assertEquals(historyWrites.length, 0);
+  assertEquals(fetchCalls.length, 0);
+
+  const completion = calls.find(
+    (call) => call.name === "complete_notification_attempt",
+  );
+  const args = completion?.args as Record<string, unknown>;
+  assertEquals(args.p_outcome, "retryable_failure");
+  assertStringIncludes(
+    String(args.p_error),
+    "Could not validate chat message notification",
+  );
+});
+
+Deno.test("retries chat notification when participant validation lookup fails", async () => {
+  const { dependencies, calls, historyWrites, fetchCalls } = createDependencies(
+    {
+      ...createValidChatValidationOptions(),
+      participantError: "temporary participant lookup failure",
+    },
+  );
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+  const result = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(result.failed, 1);
+  assertEquals(historyWrites.length, 0);
+  assertEquals(fetchCalls.length, 0);
+
+  const completion = calls.find(
+    (call) => call.name === "complete_notification_attempt",
+  );
+  const args = completion?.args as Record<string, unknown>;
+  assertEquals(args.p_outcome, "retryable_failure");
+  assertStringIncludes(
+    String(args.p_error),
+    "Could not validate chat conversation participant",
+  );
+});
+
+Deno.test("retains chat notification history when chat push notifications are disabled", async () => {
+  const { dependencies, historyWrites, fetchCalls } = createDependencies({
+    ...createValidChatValidationOptions(),
+    preferences: { chat_messages: false },
+  });
+
+  const response = await handleNotificationWorkerRequest(
+    createRequest(),
+    dependencies,
+  );
+  const result = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(result.skipped, 1);
+  assertEquals(historyWrites.length, 1);
+  assertEquals(fetchCalls.length, 0);
+
+  const history = historyWrites[0].values as Record<string, unknown>;
+  assertEquals(history.event_type, "new_chat_message");
+  assertEquals(history.entity_type, "conversation");
+  assertEquals(history.entity_id, chatTestConversationId);
 });
 
 // ============================================================

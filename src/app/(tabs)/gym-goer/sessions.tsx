@@ -975,15 +975,17 @@ export default function SessionsScreen() {
             </AppText>
           </View>
 
-          {/* Session tabs */}
+          {/* Session Tabs */}
           <View
+            accessibilityRole="tablist"
             style={{
               flexDirection: 'row',
-              padding: 4,
-              borderRadius: 14,
+              padding: spacing.xs,
+              gap: spacing.xs,
+              borderRadius: 999,
               backgroundColor: colors.background.secondary,
-              borderWidth: 1,
-              borderColor: colors.border.default,
+              zIndex: 20,
+              elevation: 20,
             }}
           >
             {(['Upcoming', 'History', 'Payments'] as const).map((tab) => {
@@ -992,20 +994,26 @@ export default function SessionsScreen() {
               return (
                 <Pressable
                   key={tab}
-                  accessibilityRole="button"
+                  accessibilityRole="tab"
                   accessibilityState={{ selected }}
+                  accessibilityLabel={`${tab} tab`}
                   onPress={() => setActiveTab(tab)}
                   style={{
                     flex: 1,
+                    minHeight: 48,
                     alignItems: 'center',
-                    padding: spacing.md,
-                    borderRadius: 10,
-                    backgroundColor: selected ? colors.brand.red : 'transparent',
+                    justifyContent: 'center',
+                    paddingVertical: spacing.md,
+                    borderRadius: 999,
+                    backgroundColor: selected
+                      ? colors.surface.default
+                      : 'transparent',
                   }}
                 >
                   <AppText
-                    variant="button"
-                    color={selected ? '#FFFFFF' : colors.text.secondary}
+                    variant="label"
+                    weight="600"
+                    color={selected ? colors.brand.red : colors.text.secondary}
                   >
                     {tab}
                   </AppText>
@@ -1013,6 +1021,7 @@ export default function SessionsScreen() {
               );
             })}
           </View>
+
         </View>
 
         {/* Refreshable content starts at the bookings section */}

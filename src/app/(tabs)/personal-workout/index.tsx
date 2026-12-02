@@ -9,7 +9,7 @@ import {
   Trophy,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
@@ -19,6 +19,12 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Input } from '@/components/Input';
 import { getFitnessGoals } from '@/services/fitness-goals';
+import { useAuth } from '@/providers/AuthProvider';
+import { useEligibleProgressPhotoTrainers } from '@/hooks/gym-goer/useProgressPhotoSharing';
+import {
+  useAchievementShareMutations,
+  useAchievementShares,
+} from '@/hooks/gym-goer/useAchievementSharing';
 import {
   getPersonalRecordsWithExerciseNames,
   type PersonalRecordWithExerciseName,
@@ -147,6 +153,24 @@ export default function PersonalWorkoutOverviewScreen() {
   const theme = useTrainrTheme();
   const { colors, spacing, radius } = theme;
   const insets = useSafeAreaInsets();
+  const { user, profile } = useAuth();
+
+  const {
+    data: eligibleTrainers = [],
+    isLoading: trainersLoading,
+    isError: trainersError,
+    refetch: refetchTrainers,
+  } = useEligibleProgressPhotoTrainers(user?.id);
+
+  const {
+    data: achievementShares = [],
+    isLoading: sharesLoading,
+    isError: sharesError,
+    refetch: refetchAchievementShares,
+  } = useAchievementShares(user?.id);
+
+  const { shareMutation, revokeMutation } =
+    useAchievementShareMutations(user?.id);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview');
 
@@ -158,6 +182,106 @@ export default function PersonalWorkoutOverviewScreen() {
   );
   const [goals, setGoals] = useState<FitnessGoal[]>([]);
   const [records, setRecords] = useState<PersonalRecordWithExerciseName[]>([]);
+  const [sharingSheetVisible, setSharingSheetVisible] = useState(false);
+  const [selectedRecord, setSelectedRecord] =
+    useState<PersonalRecordWithExerciseName | null>(null);
+  const [selectedTrainerId, setSelectedTrainerId] = useState<string | null>(null);
+
+  const activeRecordShares = achievementShares.filter(
+    (share) =>
+      share.achievement_type === 'personal_record' &&
+      share.owner_id === user?.id &&
+      !share.revoked_at,
+  );
+
+  const getTrainerName = (trainerId: string) => {
+    const trainer = eligibleTrainers.find(
+      (item) => item.trainer_id === trainerId,
+    );
+
+    return trainer
+      ? [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') ||
+          'TRAINR trainer'
+      : `Trainer ${trainerId.slice(0, 8)}`;
+  };
+
+  const openRecordSharing = (record: PersonalRecordWithExerciseName) => {
+    setSelectedRecord(record);
+    setSelectedTrainerId(null);
+    setSharingSheetVisible(true);
+  };
+
+  const confirmRecordShare = () => {
+    if (!selectedRecord?.workout_set_id || !selectedTrainerId) {
+      Alert.alert('Choose a trainer', 'Select a trainer before sharing.');
+      return;
+    }
+
+    const trainerName = getTrainerName(selectedTrainerId);
+    const exerciseName = selectedRecord.exercise_name;
+
+    Alert.alert(
+      'Share personal record?',
+      `Give ${trainerName} access to your ${exerciseName} achievement?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Share achievement',
+          onPress: async () => {
+            try {
+              await shareMutation.mutateAsync({
+                achievement_type: 'personal_record',
+                source_id: selectedRecord.workout_set_id,
+                trainer_id: selectedTrainerId,
+              });
+
+              setSelectedTrainerId(null);
+              setSelectedRecord(null);
+              setSharingSheetVisible(false);
+
+              Alert.alert(
+                'Achievement shared',
+                `${trainerName} can now view your ${exerciseName} personal record.`,
+              );
+            } catch (error) {
+              Alert.alert(
+                'Unable to share achievement',
+                error instanceof Error ? error.message : 'Please try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmRecordRevoke = (shareId: string, trainerName: string) => {
+    Alert.alert(
+      'Revoke achievement access?',
+      `${trainerName} will no longer be able to access this personal record.`,
+      [
+        { text: 'Keep access', style: 'cancel' },
+        {
+          text: 'Revoke access',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await revokeMutation.mutateAsync(shareId);
+              Alert.alert(
+                'Access revoked',
+                `${trainerName}'s access has been revoked.`,
+              );
+            } catch (error) {
+              Alert.alert(
+                'Unable to revoke access',
+                error instanceof Error ? error.message : 'Please try again.',
+              );
+            }
+          },
+        },
+      ],
+    );
+  };
 
   // Filter sheet visibility
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
@@ -852,25 +976,82 @@ export default function PersonalWorkoutOverviewScreen() {
                 </Card>
               ) : (
                 <View style={{ gap: spacing.sm }}>
-                  {records.map((record) => (
-                    <Card key={record.id} variant="outlined" style={{ gap: spacing.xs }}>
-                      <AppText variant="bodyMedium" color={colors.text.primary}>
-                        {record.exercise_name}
-                      </AppText>
+                  {records.map((record) => {
+                    const recordShares = activeRecordShares.filter(
+                      (share) => share.source_id === record.workout_set_id,
+                    );
 
-                      <AppText variant="bodySmall" color={colors.text.secondary}>
-                        {formatRecordType(record.record_type)}
-                      </AppText>
+                    return (
+                      <Card key={record.id} variant="outlined" style={{ gap: spacing.xs }}>
+                        <AppText variant="bodyMedium" color={colors.text.primary}>
+                          {record.exercise_name}
+                        </AppText>
 
-                      <AppText variant="h3" color={colors.text.primary}>
-                        {record.record_value} {record.measurement_unit}
-                      </AppText>
+                        <AppText variant="bodySmall" color={colors.text.secondary}>
+                          {formatRecordType(record.record_type)}
+                        </AppText>
 
-                      <AppText variant="caption" color={colors.text.tertiary}>
-                        Achieved {formatDate(record.achieved_at)}
-                      </AppText>
-                    </Card>
-                  ))}
+                        <AppText variant="h3" color={colors.text.primary}>
+                          {record.record_value} {record.measurement_unit}
+                        </AppText>
+
+                        <AppText variant="caption" color={colors.text.tertiary}>
+                          Achieved {formatDate(record.achieved_at)}
+                        </AppText>
+
+                        {profile?.role === 'gym_goer' && user?.id === record.user_id ? (
+                          <View style={{ gap: spacing.sm }}>
+                            {recordShares.map((share) => {
+                              const trainerName = getTrainerName(share.trainer_id);
+
+                              return (
+                                <View
+                                  key={share.id}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: spacing.md,
+                                  }}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <AppText variant="bodySmall">
+                                      Shared with {trainerName}
+                                    </AppText>
+                                  </View>
+                                  <Button
+                                    size="small"
+                                    variant="outline"
+                                    disabled={revokeMutation.isPending}
+                                    loading={revokeMutation.isPending}
+                                    onPress={() =>
+                                      confirmRecordRevoke(share.id, trainerName)
+                                    }
+                                  >
+                                    Revoke
+                                  </Button>
+                                </View>
+                              );
+                            })}
+
+                            <Button
+                              fullWidth
+                              variant="outline"
+                              size="small"
+                              disabled={
+                                shareMutation.isPending ||
+                                revokeMutation.isPending ||
+                                !record.workout_set_id
+                              }
+                              onPress={() => openRecordSharing(record)}
+                            >
+                              Share achievement
+                            </Button>
+                          </View>
+                        ) : null}
+                      </Card>
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -1333,6 +1514,152 @@ export default function PersonalWorkoutOverviewScreen() {
                 : 'Choose a start date, end date or both.'}
             </AppText>
           </View>
+        </View>
+      </BottomSheet>
+
+      {/* Personal Record Achievement Sharing */}
+      <BottomSheet
+        visible={sharingSheetVisible}
+        onClose={() => {
+          setSharingSheetVisible(false);
+          setSelectedRecord(null);
+          setSelectedTrainerId(null);
+        }}
+        title="Share personal record"
+        subtitle={
+          selectedRecord
+            ? `Choose a trainer to share your ${selectedRecord.exercise_name} achievement with.`
+            : 'Choose a trainer to share your achievement with.'
+        }
+        footer={
+          <Button
+            fullWidth
+            disabled={!selectedTrainerId || shareMutation.isPending}
+            loading={shareMutation.isPending}
+            onPress={confirmRecordShare}
+          >
+            Share achievement
+          </Button>
+        }
+      >
+        <View style={{ gap: spacing.md }}>
+          <AppText variant="bodySmall" color={colors.text.secondary}>
+            Only trainers you select will receive access. Sharing an achievement
+            does not grant access to your progress-photo gallery or enable chat.
+          </AppText>
+
+          {trainersLoading ? (
+            <ActivityIndicator color={colors.brand.red} />
+          ) : trainersError ? (
+            <View style={{ gap: spacing.sm }}>
+              <AppText variant="bodySmall" color={colors.text.error}>
+                We couldn't load eligible trainers.
+              </AppText>
+              <Button
+                variant="outline"
+                size="small"
+                onPress={() => {
+                  void refetchTrainers();
+                }}
+              >
+                Try again
+              </Button>
+            </View>
+          ) : eligibleTrainers.length === 0 ? (
+            <AppText variant="bodySmall" color={colors.text.secondary}>
+              No eligible trainers are available at the moment.
+            </AppText>
+          ) : (
+            <View style={{ gap: spacing.sm }}>
+              {eligibleTrainers.map((trainer) => {
+                const selected = selectedTrainerId === trainer.trainer_id;
+                const alreadyShared = activeRecordShares.some(
+                  (share) =>
+                    share.source_id === selectedRecord?.workout_set_id &&
+                    share.trainer_id === trainer.trainer_id,
+                );
+                const trainerName =
+                  [trainer.first_name, trainer.last_name]
+                    .filter(Boolean)
+                    .join(' ') || 'TRAINR trainer';
+
+                return (
+                  <Pressable
+                    key={trainer.trainer_id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${trainerName}${alreadyShared ? ', already shared' : ''}`}
+                    accessibilityState={{
+                      selected,
+                      disabled: alreadyShared,
+                    }}
+                    disabled={alreadyShared}
+                    onPress={() => setSelectedTrainerId(trainer.trainer_id)}
+                    style={({ pressed }) => ({
+                      padding: spacing.md,
+                      borderRadius: radius.md,
+                      borderWidth: 1,
+                      borderColor: selected
+                        ? colors.brand.red
+                        : colors.border.default,
+                      backgroundColor: selected
+                        ? colors.brand.redLight
+                        : colors.surface.default,
+                      opacity: alreadyShared ? 0.5 : pressed ? 0.75 : 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                    })}
+                  >
+                    <View style={{ flex: 1, gap: spacing.xs }}>
+                      <AppText
+                        variant="bodyMedium"
+                        color={colors.text.primary}
+                        weight="600"
+                      >
+                        {trainerName}
+                      </AppText>
+                      {alreadyShared ? (
+                        <AppText
+                          variant="caption"
+                          color={colors.text.secondary}
+                        >
+                          Already shared with this trainer
+                        </AppText>
+                      ) : null}
+                    </View>
+
+                    {selected ? (
+                      <AppText
+                        variant="bodySmall"
+                        color={colors.brand.red}
+                        weight="600"
+                      >
+                        Selected
+                      </AppText>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {sharesError ? (
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="caption" color={colors.text.error}>
+                Your existing shares could not be refreshed.
+              </AppText>
+              <Button
+                variant="outline"
+                size="small"
+                onPress={() => {
+                  void refetchAchievementShares();
+                }}
+              >
+                Refresh shares
+              </Button>
+            </View>
+          ) : null}
         </View>
       </BottomSheet>
     </SafeAreaView>

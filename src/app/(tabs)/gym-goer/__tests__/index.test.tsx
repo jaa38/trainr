@@ -1,4 +1,5 @@
 import React from 'react';
+import { router } from 'expo-router';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { useAuth } from '@/providers/AuthProvider';
@@ -10,6 +11,7 @@ import { TrainrThemeProvider } from '@/theme/ThemeProvider';
 
 jest.mock('lucide-react-native', () => ({
   ArrowRight: jest.fn(() => null),
+  Camera: jest.fn(() => null),
   Dumbbell: jest.fn(() => null),
   Minus: jest.fn(() => null),
   Scale: jest.fn(() => null),
@@ -227,6 +229,18 @@ describe('Gym-Goer Dashboard', () => {
     expect(mockedGetPersonalWorkoutHistory).toHaveBeenCalledWith({
       limit: 1,
     });
+  });
+
+  it('navigates to the progress photo gallery from the dashboard', async () => {
+    const { getByRole } = await renderScreen();
+
+    await fireEvent.press(
+      getByRole('button', { name: 'Open progress photos' }),
+    );
+
+    expect(router.push).toHaveBeenCalledWith(
+      '/(tabs)/progress-photos',
+    );
   });
 
   it('shows the empty state when no personal workouts exist', async () => {

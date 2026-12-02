@@ -8,6 +8,10 @@ import { useTrainerTransactions } from '@/hooks/transactions/useTrainerTransacti
 import type { TrainerEarningsDashboard } from '@/types/earnings';
 import { formatEarningsAmount } from '@/utils/earnings/earnings-formatters';
 
+jest.mock('@/components/notifications/NotificationBell', () => ({
+  NotificationBell: () => null,
+}));
+
 jest.mock('@/hooks/earnings/useTrainerEarnings', () => ({
   TRAINER_EARNINGS_QUERY_ENABLED: false,
   useTrainerEarnings: jest.fn(),
@@ -23,6 +27,14 @@ jest.mock('@/theme', () => ({
       background: {
         primary: '#FFFFFF',
         secondary: '#F5F5F5',
+      },
+      surface: {
+        default: '#FFFFFF',
+        subtle: '#FAFAFA',
+        muted: '#F5F5F5',
+        elevated: '#FAFAFA',
+        brand: '#D71920',
+        dark: '#0B0B0B',
       },
       brand: {
         red: '#D71920',
@@ -187,8 +199,8 @@ function createTransactionsQuery(overrides: Record<string, unknown> = {}) {
 
 async function openTransactionsTab(getByRole: RenderResult['getByRole']) {
   await fireEvent.press(
-    getByRole('button', {
-      name: 'Transactions',
+    getByRole('tab', {
+      name: 'Transactions tab',
     }),
   );
 }
@@ -395,7 +407,7 @@ describe('EarningsScreen', () => {
       await openTransactionsTab(getByRole);
 
       expect(
-        getByRole('button', { name: 'Transactions' }).props.accessibilityState?.selected,
+        getByRole('tab', { name: 'Transactions tab' }).props.accessibilityState?.selected,
       ).toBe(true);
     });
 
@@ -404,10 +416,10 @@ describe('EarningsScreen', () => {
 
       await openTransactionsTab(getByRole);
 
-      await fireEvent.press(getByRole('button', { name: 'Overview' }));
+      await fireEvent.press(getByRole('tab', { name: 'Overview tab' }));
 
       expect(
-        getByRole('button', { name: 'Overview' }).props.accessibilityState?.selected,
+        getByRole('tab', { name: 'Overview tab' }).props.accessibilityState?.selected,
       ).toBe(true);
 
       expect(getByText('NO ANALYTICS AVAILABLE')).toBeTruthy();
@@ -421,7 +433,7 @@ describe('EarningsScreen', () => {
       await openTransactionsTab(getByRole);
 
       expect(
-        getByRole('button', { name: 'Transactions' }).props.accessibilityState?.selected,
+        getByRole('tab', { name: 'Transactions tab' }).props.accessibilityState?.selected,
       ).toBe(true);
 
       expect(getByText('TRANSACTION HISTORY')).toBeTruthy();
@@ -459,7 +471,7 @@ describe('EarningsScreen', () => {
       const { queryByText, getByRole } = await render(<EarningsScreen />);
 
       expect(
-        getByRole('button', { name: 'Overview' }).props.accessibilityState?.selected,
+        getByRole('tab', { name: 'Overview tab' }).props.accessibilityState?.selected,
       ).toBe(true);
 
       expect(queryByText('TRANSACTION HISTORY')).toBeNull();

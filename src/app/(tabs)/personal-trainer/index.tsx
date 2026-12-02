@@ -1,3 +1,4 @@
+import { Image as ExpoImage } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -33,6 +34,8 @@ import type {
   PersonalRecord,
   PersonalWorkout,
 } from '@/types/personal-workouts';
+import { useAuth } from '@/providers/AuthProvider';
+import { useSharedProgressPhotos } from '@/hooks/trainer/useSharedProgressPhotos';
 import { useTrainrTheme } from '@/theme';
 
 const EMPTY_DASHBOARD: TrainerDashboardData = {
@@ -181,7 +184,14 @@ function SectionHeading({
 
 export default function PersonalTrainerHomeScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const { colors, spacing, mode } = useTrainrTheme();
+  const {
+    data: sharedPhotos = [],
+    isLoading: sharedPhotosLoading,
+    isError: sharedPhotosError,
+    refetch: refetchSharedPhotos,
+  } = useSharedProgressPhotos(user?.id);
 
   const [dashboard, setDashboard] = useState<TrainerDashboardData>(EMPTY_DASHBOARD);
   const [activeTab, setActiveTab] = useState<'clients' | 'progress' | 'my-progress'>(
@@ -339,6 +349,10 @@ export default function PersonalTrainerHomeScreen() {
               if (activeTab === 'my-progress') {
                 void loadMyProgress();
               }
+
+              if (activeTab === 'progress') {
+                void refetchSharedPhotos();
+              }
             }}
             tintColor={colors.brand.red}
             colors={[colors.brand.red]}
@@ -423,8 +437,8 @@ export default function PersonalTrainerHomeScreen() {
           }}
         >
           {[
-            { key: 'clients', label: 'Clients' },
-            { key: 'progress', label: 'Progress' },
+            { key: 'clients', label: 'Schedule' },
+            { key: 'progress', label: 'Client Progress' },
             { key: 'my-progress', label: 'My Progress' },
           ].map((tab) => {
             const selected = activeTab === tab.key;
@@ -769,6 +783,173 @@ export default function PersonalTrainerHomeScreen() {
                 <ArrowRight size={16} color={colors.brand.red} />
               </Pressable>
             </View>
+            <View style={{ gap: spacing.md }}>
+              <View style={{ gap: spacing.xs }}>
+                <AppText variant="h2" color={colors.text.primary}>
+                  Shared with me
+                </AppText>
+                <AppText variant="body" color={colors.text.secondary}>
+                  Progress photos your clients have chosen to share with you.
+                </AppText>
+              </View>
+
+              {sharedPhotosLoading ? (
+                <View
+                  style={{
+                    paddingVertical: spacing.xl,
+                    alignItems: 'center',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <ActivityIndicator size="small" color={colors.brand.red} />
+                  <AppText variant="bodySmall" color={colors.text.secondary}>
+                    Loading shared progress photos...
+                  </AppText>
+                </View>
+              ) : sharedPhotosError ? (
+                <View
+                  accessibilityRole="alert"
+                  style={{
+                    padding: spacing.lg,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: colors.border.default,
+                    backgroundColor: colors.background.secondary,
+                    gap: spacing.sm,
+                  }}
+                >
+                  <AppText variant="bodySmall" color={colors.text.secondary}>
+                    We couldn't load the photos shared with you.
+                  </AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void refetchSharedPhotos()}
+                    style={{ alignSelf: 'flex-start', paddingVertical: spacing.xs }}
+                  >
+                    <AppText variant="button" color={colors.brand.red}>
+                      Try again
+                    </AppText>
+                  </Pressable>
+                </View>
+              ) : sharedPhotos.length === 0 ? (
+                <View
+                  style={{
+                    padding: spacing.lg,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: colors.border.default,
+                    backgroundColor: colors.background.secondary,
+                    gap: spacing.xs,
+                  }}
+                >
+                  <AppText variant="bodyMedium" color={colors.text.primary}>
+                    No shared photos yet
+                  </AppText>
+                  <AppText variant="bodySmall" color={colors.text.secondary}>
+                    When a gym-goer shares a progress photo with you, it will appear here.
+                  </AppText>
+                </View>
+              ) : (
+                <>
+                  <AppText variant="caption" color={colors.text.tertiary}>
+                    {sharedPhotos.length} {sharedPhotos.length === 1 ? 'PHOTO' : 'PHOTOS'} SHARED
+                  </AppText>
+
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      gap: spacing.md,
+                    }}
+                  >
+                    {sharedPhotos.map((photo) => {
+                      const clientName =
+                        [photo.client_first_name, photo.client_last_name]
+                          .filter(Boolean)
+                          .join(' ') || 'TRAINR client';
+
+                      const [year, month, day] = photo.progress_date
+                        .split('-')
+                        .map(Number);
+                      const progressDate = new Date(year, month - 1, day)
+                        .toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        });
+
+                      return (
+                        <View
+                          key={photo.photo_id}
+                          style={{
+                            width: '48%',
+                            flexGrow: 1,
+                            flexBasis: '45%',
+                            gap: spacing.xs,
+                          }}
+                        >
+                          <View
+                            style={{
+                              aspectRatio: 0.82,
+                              overflow: 'hidden',
+                              borderRadius: 14,
+                              borderWidth: 1,
+                              borderColor: colors.border.default,
+                              backgroundColor: colors.surface.muted,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            {photo.signedUrl ? (
+                              <ExpoImage
+                                source={{ uri: photo.signedUrl }}
+                                contentFit="cover"
+                                transition={180}
+                                style={{ width: '100%', height: '100%' }}
+                                accessibilityLabel={`Progress photo shared by ${clientName}`}
+                              />
+                            ) : (
+                              <AppText
+                                variant="caption"
+                                color={colors.text.secondary}
+                                align="center"
+                              >
+                                {photo.imageError
+                                  ? 'Image unavailable'
+                                  : 'Loading image'}
+                              </AppText>
+                            )}
+                          </View>
+
+                          <AppText
+                            variant="bodyMedium"
+                            color={colors.text.primary}
+                            numberOfLines={1}
+                          >
+                            {clientName}
+                          </AppText>
+
+                          <AppText variant="caption" color={colors.text.secondary}>
+                            {progressDate}
+                          </AppText>
+
+                          {photo.caption ? (
+                            <AppText
+                              variant="caption"
+                              color={colors.text.secondary}
+                              numberOfLines={2}
+                            >
+                              {photo.caption}
+                            </AppText>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+            </View>
+
           </>
         ) : null}
 

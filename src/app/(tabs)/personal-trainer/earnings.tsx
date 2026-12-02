@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 import { AppText } from '@/components/AppText';
-import { NotificationBell } from '@/components/notifications/NotificationBell';
 import {
   TRAINER_EARNINGS_QUERY_ENABLED,
   useTrainerEarnings,
@@ -513,7 +512,7 @@ export default function EarningsScreen() {
         }
       >
         {/* HEADER */}
-        <View
+        {/* <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -554,7 +553,7 @@ export default function EarningsScreen() {
               }}
             />
           </View>
-        </View>
+        </View> */}
 
         {/* EARNINGS WELCOME */}
         <View style={{ gap: spacing.xs }}>
@@ -566,7 +565,7 @@ export default function EarningsScreen() {
             YOUR BUSINESS. YOUR IMPACT.
           </AppText>
 
-          <AppText variant="displayMedium" color={colors.text.primary}>
+          <AppText variant="displayLarge" color={colors.text.primary}>
             EARNINGS.
           </AppText>
 
@@ -741,9 +740,7 @@ export default function EarningsScreen() {
                     justifyContent: 'center',
                     paddingVertical: spacing.md,
                     borderRadius: 999,
-                    backgroundColor: selected
-                      ? colors.surface.default
-                      : 'transparent',
+                    backgroundColor: selected ? colors.surface.default : 'transparent',
                   }}
                 >
                   <AppText

@@ -13,6 +13,64 @@ import {
 } from '@/services/fitness-goal-progress';
 import { TrainrThemeProvider } from '@/theme/ThemeProvider';
 
+const mockAuthState = {
+  user: { id: 'user-123' },
+  profile: { role: 'gym_goer' },
+};
+
+const mockTrainerState = {
+  data: [] as {
+    trainer_id: string;
+    first_name: string | null;
+    last_name: string | null;
+    avatar_url: string | null;
+    avatarUrl: string | null;
+  }[],
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
+const mockAchievementSharesState = {
+  data: [] as {
+    id: string;
+    owner_id: string;
+    trainer_id: string;
+    achievement_type: string;
+    source_id: string;
+    revoked_at: string | null;
+  }[],
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
+const mockShareMutation = {
+  mutateAsync: jest.fn(),
+  isPending: false,
+};
+
+const mockRevokeMutation = {
+  mutateAsync: jest.fn(),
+  isPending: false,
+};
+
+jest.mock('@/providers/AuthProvider', () => ({
+  useAuth: () => mockAuthState,
+}));
+
+jest.mock('@/hooks/gym-goer/useProgressPhotoSharing', () => ({
+  useEligibleProgressPhotoTrainers: () => mockTrainerState,
+}));
+
+jest.mock('@/hooks/gym-goer/useAchievementSharing', () => ({
+  useAchievementShares: () => mockAchievementSharesState,
+  useAchievementShareMutations: () => ({
+    shareMutation: mockShareMutation,
+    revokeMutation: mockRevokeMutation,
+  }),
+}));
+
 jest.mock('lucide-react-native', () => ({
   Archive: jest.fn(() => null),
   ArrowLeft: jest.fn(() => null),
@@ -110,7 +168,7 @@ const unavailableProgress = {
   isAvailable: false,
 };
 
-async function renderScreen() {
+function renderScreen() {
   return render(
     <TrainrThemeProvider>
       <FitnessGoalDetailScreen />
@@ -123,20 +181,13 @@ function getAlertButtons(alertSpy: jest.SpyInstance) {
   return lastCall?.[2] ?? [];
 }
 
-async function confirmAlertAction(
-  alertSpy: jest.SpyInstance,
-  buttonText: string,
-) {
+async function confirmAlertAction(alertSpy: jest.SpyInstance, buttonText: string) {
   const buttons = getAlertButtons(alertSpy);
-  const action = buttons.find(
-    (button: { text?: string }) => button.text === buttonText,
-  );
+  const action = buttons.find((button: { text?: string }) => button.text === buttonText);
 
   expect(action).toBeTruthy();
 
-  await act(async () => {
-    action.onPress?.();
-  });
+  await action.onPress?.();
 }
 
 describe('Fitness Goal Detail screen', () => {
@@ -144,6 +195,17 @@ describe('Fitness Goal Detail screen', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+
+    mockAuthState.user = { id: 'user-123' };
+    mockAuthState.profile = { role: 'gym_goer' };
+    mockTrainerState.data = [];
+    mockTrainerState.isLoading = false;
+    mockTrainerState.isError = false;
+    mockAchievementSharesState.data = [];
+    mockAchievementSharesState.isLoading = false;
+    mockAchievementSharesState.isError = false;
+    mockShareMutation.mutateAsync.mockResolvedValue({});
+    mockRevokeMutation.mutateAsync.mockResolvedValue({});
 
     mockedGetGoal.mockResolvedValue(customGoal as never);
     mockedGetProgress.mockResolvedValue(progress as never);
@@ -182,7 +244,11 @@ describe('Fitness Goal Detail screen', () => {
     const { getByText } = await renderScreen();
 
     await waitFor(() => {
-      expect(getByText('Progress is not available yet. Record the required activity to start tracking this goal.')).toBeTruthy();
+      expect(
+        getByText(
+          'Progress is not available yet. Record the required activity to start tracking this goal.',
+        ),
+      ).toBeTruthy();
     });
   });
 
@@ -327,9 +393,7 @@ describe('Fitness Goal Detail screen', () => {
 
     await waitFor(() => {
       expect(mockedDeleteGoal).toHaveBeenCalledWith('goal-123');
-      expect(mockedRouterReplace).toHaveBeenCalledWith(
-        '/(tabs)/personal-workout/goals',
-      );
+      expect(mockedRouterReplace).toHaveBeenCalledWith('/(tabs)/personal-workout/goals');
     });
   });
 
@@ -371,14 +435,236 @@ describe('Fitness Goal Detail screen', () => {
     expect(mockedGetGoal).toHaveBeenCalledTimes(2);
   });
 
-  it('returns to the previous screen using the back control', async () => {
-    const { getByRole } = await renderScreen();
+  it('shows achievement sharing for a completed goal owned by the gym-goer', async () => {
+    mockedGetGoal.mockResolvedValue({
+      ...customGoal,
+      goal_status: 'completed',
+    } as never);
+
+    const { getByText } = await renderScreen();
 
     await waitFor(() => {
-      expect(getByRole('button', { name: 'Go back' })).toBeTruthy();
+      expect(getByText('Share your achievement')).toBeTruthy();
+      expect(
+        getByText('This achievement has not been shared with any trainers.'),
+      ).toBeTruthy();
+    });
+  });
+
+  it.each(['active', 'archived'] as const)(
+    'does not show achievement sharing for a %s goal',
+    async (status) => {
+      mockedGetGoal.mockResolvedValue({
+        ...customGoal,
+        goal_status: status,
+      } as never);
+
+      const { queryByText } = await renderScreen();
+
+      await waitFor(() => {
+        expect(queryByText('Share your achievement')).toBeNull();
+      });
+    },
+  );
+
+  it('does not show achievement sharing to a trainer account', async () => {
+    mockAuthState.profile = { role: 'trainer' };
+    mockedGetGoal.mockResolvedValue({
+      ...customGoal,
+      goal_status: 'completed',
+    } as never);
+
+    const { queryByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(queryByText('Share your achievement')).toBeNull();
+    });
+  });
+
+  it('does not show achievement sharing when the signed-in user does not own the goal', async () => {
+    mockedGetGoal.mockResolvedValue({
+      ...customGoal,
+      user_id: 'another-user',
+      goal_status: 'completed',
+    } as never);
+
+    const { queryByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(queryByText('Share your achievement')).toBeNull();
+    });
+  });
+
+  it('requires confirmation before sharing a completed goal with a trainer', async () => {
+    const trainer = {
+      trainer_id: 'trainer-456',
+      first_name: 'Alex',
+      last_name: 'Morgan',
+      avatar_url: null,
+      avatarUrl: null,
+    };
+
+    mockTrainerState.data = [trainer];
+    mockedGetGoal.mockResolvedValue({
+      ...customGoal,
+      goal_status: 'completed',
+    } as never);
+
+    const { getByText, getByLabelText, getByRole } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText('Share your achievement')).toBeTruthy();
     });
 
-    await fireEvent.press(getByRole('button', { name: 'Go back' }));
+    fireEvent.press(getByRole('button', { name: 'Share with a trainer' }));
+
+    await waitFor(() => {
+      expect(getByLabelText('Share with Alex Morgan')).toBeTruthy();
+      expect(getByRole('button', { name: 'Share achievement' })).toBeTruthy();
+    });
+
+    fireEvent.press(getByLabelText('Share with Alex Morgan'));
+
+    await waitFor(() => {
+      expect(getByText('Selected')).toBeTruthy();
+    });
+
+    const confirmButton = getByRole('button', {
+      name: 'Share achievement',
+    });
+
+    expect(confirmButton.props.onClick).toBeDefined();
+
+    await act(async () => {
+      fireEvent(confirmButton, 'click', {
+        nativeEvent: {
+          pageX: 0,
+          pageY: 0,
+        },
+      });
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Share completed goal?',
+      'Give Alex Morgan access to this achievement?',
+      expect.any(Array),
+    );
+    expect(mockShareMutation.mutateAsync).not.toHaveBeenCalled();
+
+    await confirmAlertAction(alertSpy, 'Share achievement');
+
+    await waitFor(() => {
+      expect(mockShareMutation.mutateAsync).toHaveBeenCalledWith({
+        achievement_type: 'completed_goal',
+        source_id: 'goal-123',
+        trainer_id: 'trainer-456',
+      });
+    });
+  });
+
+  it('prevents selecting a trainer who already has access to the goal', async () => {
+    mockTrainerState.data = [
+      {
+        trainer_id: 'trainer-456',
+        first_name: 'Alex',
+        last_name: 'Morgan',
+        avatar_url: null,
+        avatarUrl: null,
+      },
+    ];
+
+    mockAchievementSharesState.data = [
+      {
+        id: 'share-123',
+        owner_id: 'user-123',
+        trainer_id: 'trainer-456',
+        achievement_type: 'completed_goal',
+        source_id: 'goal-123',
+        revoked_at: null,
+      },
+    ];
+
+    mockedGetGoal.mockResolvedValue({
+      ...customGoal,
+      goal_status: 'completed',
+    } as never);
+
+    const { getByText, getByLabelText, getByRole } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText('Alex Morgan')).toBeTruthy();
+    });
+
+    fireEvent.press(getByRole('button', { name: 'Share with a trainer' }));
+
+    await waitFor(() => {
+      expect(getByLabelText('Share with Alex Morgan')).toBeTruthy();
+    });
+
+    const trainerOption = getByLabelText('Share with Alex Morgan');
+
+    expect(trainerOption.props.accessibilityState).toEqual({
+      selected: false,
+      disabled: true,
+    });
+    expect(getByText('Already has access')).toBeTruthy();
+  });
+
+  it("requires confirmation before revoking a trainer's achievement access", async () => {
+    mockTrainerState.data = [
+      {
+        trainer_id: 'trainer-456',
+        first_name: 'Alex',
+        last_name: 'Morgan',
+        avatar_url: null,
+        avatarUrl: null,
+      },
+    ];
+
+    mockAchievementSharesState.data = [
+      {
+        id: 'share-123',
+        owner_id: 'user-123',
+        trainer_id: 'trainer-456',
+        achievement_type: 'completed_goal',
+        source_id: 'goal-123',
+        revoked_at: null,
+      },
+    ];
+
+    mockedGetGoal.mockResolvedValue({
+      ...customGoal,
+      goal_status: 'completed',
+    } as never);
+
+    const { getByText } = await renderScreen();
+
+    await waitFor(() => {
+      expect(getByText('Alex Morgan')).toBeTruthy();
+    });
+
+    fireEvent.press(getByText('Revoke'));
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Revoke achievement access?',
+      'Alex Morgan will no longer be able to access this achievement.',
+      expect.any(Array),
+    );
+    expect(mockRevokeMutation.mutateAsync).not.toHaveBeenCalled();
+
+    await confirmAlertAction(alertSpy, 'Revoke access');
+
+    await waitFor(() => {
+      expect(mockRevokeMutation.mutateAsync).toHaveBeenCalledWith('share-123');
+    });
+  });
+
+  it('returns to the previous screen using the back control', async () => {
+    const { getByLabelText } = await renderScreen();
+
+    const backButton = getByLabelText('Go back');
+
+    fireEvent.press(backButton);
 
     expect(mockedRouterBack).toHaveBeenCalledTimes(1);
   });

@@ -78,7 +78,7 @@ const personalTrainerTabs: TabConfig[] = [
   },
   {
     name: 'more',
-    label: 'More',
+    label: 'Profile',
     href: '/(tabs)/personal-trainer/more',
   },
 ];

@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import {
   ArrowRight,
+  Camera,
   Dumbbell,
   Minus,
   Scale,
@@ -430,7 +431,7 @@ export default function HomeTabScreen() {
         contentContainerStyle={{
           flexGrow: 1,
           paddingHorizontal: spacing.lg,
-          paddingBottom: spacing.xxl,
+          paddingBottom: spacing.huge + spacing.xxxl,
         }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -1118,6 +1119,52 @@ export default function HomeTabScreen() {
             </View>
           ) : null}
         </View>
+
+        {/* ============================================================ */}
+        {/* Progress Photos */}
+        {/* ============================================================ */}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open progress photos"
+          onPress={() => router.push('/(tabs)/progress-photos')}
+          style={{
+            marginTop: spacing.lg,
+            padding: spacing.lg,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.md,
+            backgroundColor: colors.background.secondary,
+            borderWidth: 1,
+            borderColor: colors.border.default,
+            borderRadius: 16,
+          }}
+        >
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              backgroundColor: colors.background.primary,
+            }}
+          >
+            <Camera size={21} color={colors.brand.red} />
+          </View>
+
+          <View style={{ flex: 1, gap: spacing.xs }}>
+            <AppText variant="bodyMedium">
+              Progress Photos
+            </AppText>
+
+            <AppText variant="bodySmall" color={colors.text.secondary}>
+              Capture and revisit your fitness journey over time.
+            </AppText>
+          </View>
+
+          <ArrowRight size={19} color={colors.brand.red} />
+        </Pressable>
 
         {/* ============================================================ */}
         {/* Sign Off Section */}

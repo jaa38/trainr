@@ -1,7 +1,8 @@
-import { render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import PersonalWorkoutOverviewScreen from '../index';
 
 import { getFitnessGoals } from '@/services/fitness-goals';
+import { Alert } from 'react-native';
 import { getPersonalRecordsWithExerciseNames } from '@/services/personal-records';
 import { getPersonalWorkoutHistory } from '@/services/personal-workouts';
 import type { PersonalWorkoutStatistics } from '@/services/workout-statistics';
@@ -31,6 +32,64 @@ jest.mock('expo-router', () => {
     },
   };
 });
+
+const mockAuthState = {
+  user: { id: 'user-123' },
+  profile: { role: 'gym_goer' },
+};
+
+const mockTrainerState = {
+  data: [] as Array<{
+    trainer_id: string;
+    first_name: string | null;
+    last_name: string | null;
+    avatar_url: string | null;
+    avatarUrl: string | null;
+  }>,
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
+const mockAchievementSharesState = {
+  data: [] as Array<{
+    id: string;
+    owner_id: string;
+    trainer_id: string;
+    achievement_type: string;
+    source_id: string;
+    revoked_at: string | null;
+  }>,
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
+const mockShareMutation = {
+  mutateAsync: jest.fn(),
+  isPending: false,
+};
+
+const mockRevokeMutation = {
+  mutateAsync: jest.fn(),
+  isPending: false,
+};
+
+jest.mock('@/providers/AuthProvider', () => ({
+  useAuth: () => mockAuthState,
+}));
+
+jest.mock('@/hooks/gym-goer/useProgressPhotoSharing', () => ({
+  useEligibleProgressPhotoTrainers: () => mockTrainerState,
+}));
+
+jest.mock('@/hooks/gym-goer/useAchievementSharing', () => ({
+  useAchievementShares: () => mockAchievementSharesState,
+  useAchievementShareMutations: () => ({
+    shareMutation: mockShareMutation,
+    revokeMutation: mockRevokeMutation,
+  }),
+}));
 
 jest.mock('@/services/fitness-goals', () => ({
   getFitnessGoals: jest.fn(),
@@ -90,6 +149,27 @@ describe('Personal Workout Overview dashboard', () => {
     mockedGetRecords.mockResolvedValue([]);
     mockedGetHistory.mockResolvedValue([]);
     mockedGetStatistics.mockResolvedValue(statistics);
+
+    mockAuthState.user = { id: 'user-123' };
+    mockAuthState.profile = { role: 'gym_goer' };
+
+    mockTrainerState.data = [];
+    mockTrainerState.isLoading = false;
+    mockTrainerState.isError = false;
+    mockTrainerState.refetch.mockReset();
+
+    mockAchievementSharesState.data = [];
+    mockAchievementSharesState.isLoading = false;
+    mockAchievementSharesState.isError = false;
+    mockAchievementSharesState.refetch.mockReset();
+
+    mockShareMutation.mutateAsync.mockReset();
+    mockShareMutation.mutateAsync.mockResolvedValue({});
+    mockShareMutation.isPending = false;
+
+    mockRevokeMutation.mutateAsync.mockReset();
+    mockRevokeMutation.mutateAsync.mockResolvedValue({});
+    mockRevokeMutation.isPending = false;
   });
 
   it('displays the total recorded workout duration', async () => {
@@ -157,4 +237,267 @@ describe('Personal Workout Overview dashboard', () => {
       expect(mockedGetStatistics).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('shares a personal record using its underlying workout set ID', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+    mockedGetRecords.mockResolvedValue([
+      {
+        id: 'synthetic-record-id',
+        user_id: 'user-123',
+        workout_set_id: 'workout-set-456',
+        exercise_name: 'Bench Press',
+        record_type: 'max_weight',
+        record_value: 80,
+        measurement_unit: 'kg',
+        achieved_at: '2026-11-30T10:00:00.000Z',
+      } as never,
+    ]);
+
+    mockTrainerState.data = [
+      {
+        trainer_id: 'trainer-123',
+        first_name: 'Alex',
+        last_name: 'Morgan',
+        avatar_url: null,
+        avatarUrl: null,
+      },
+    ];
+
+    const { findAllByRole, findByRole, findByText } = await renderScreen();
+
+    const recordShareButtons = await findAllByRole('button', {
+      name: 'Share achievement',
+    });
+
+    fireEvent(recordShareButtons[0], 'click', {
+      nativeEvent: { pageX: 0, pageY: 0 },
+    });
+
+    expect(await findByText('Share personal record')).toBeTruthy();
+
+    const trainerButton = await findByRole('button', {
+      name: 'Alex Morgan',
+    });
+
+    fireEvent(trainerButton, 'click', {
+      nativeEvent: { pageX: 0, pageY: 0 },
+    });
+
+    const shareButtons = await findAllByRole('button', {
+      name: 'Share achievement',
+    });
+
+    fireEvent(shareButtons[shareButtons.length - 1], 'click', {
+      nativeEvent: { pageX: 0, pageY: 0 },
+    });
+
+    const confirmation = alertSpy.mock.calls.find(
+      (call) => call[0] === 'Share personal record?',
+    );
+
+    expect(confirmation).toBeTruthy();
+
+    const alertButtons = confirmation?.[2] as Array<{
+      text: string;
+      onPress?: () => void | Promise<void>;
+    }>;
+
+    const confirmButton = alertButtons.find(
+      (button) => button.text === 'Share achievement',
+    );
+
+    expect(confirmButton).toBeTruthy();
+    await confirmButton?.onPress?.();
+
+    await waitFor(() => {
+      expect(mockShareMutation.mutateAsync).toHaveBeenCalledWith({
+        achievement_type: 'personal_record',
+        source_id: 'workout-set-456',
+        trainer_id: 'trainer-123',
+      });
+    });
+
+    expect(mockShareMutation.mutateAsync).not.toHaveBeenCalledWith(
+      expect.objectContaining({ source_id: 'synthetic-record-id' }),
+    );
+
+    alertSpy.mockRestore();
+  });
+
+
+  it('hides personal-record sharing controls from trainer accounts', async () => {
+    mockAuthState.profile = { role: 'trainer' };
+
+    mockedGetRecords.mockResolvedValue([
+      {
+        id: 'synthetic-record-id',
+        user_id: 'user-123',
+        workout_set_id: 'workout-set-456',
+        exercise_name: 'Bench Press',
+        record_type: 'max_weight',
+        record_value: 80,
+        measurement_unit: 'kg',
+        achieved_at: '2026-11-30T10:00:00.000Z',
+      } as never,
+    ]);
+
+    const { findByText, queryByRole } = await renderScreen();
+
+    expect(await findByText('Bench Press')).toBeTruthy();
+    expect(queryByRole('button', { name: 'Share achievement' })).toBeNull();
+  });
+
+  it('hides personal-record sharing controls when the record belongs to another user', async () => {
+    mockAuthState.user = { id: 'user-123' };
+
+    mockedGetRecords.mockResolvedValue([
+      {
+        id: 'synthetic-record-id',
+        user_id: 'different-user',
+        workout_set_id: 'workout-set-456',
+        exercise_name: 'Bench Press',
+        record_type: 'max_weight',
+        record_value: 80,
+        measurement_unit: 'kg',
+        achieved_at: '2026-11-30T10:00:00.000Z',
+      } as never,
+    ]);
+
+    const { findByText, queryByRole } = await renderScreen();
+
+    expect(await findByText('Bench Press')).toBeTruthy();
+    expect(queryByRole('button', { name: 'Share achievement' })).toBeNull();
+  });
+
+  it('prevents selecting a trainer who already has access to the personal record', async () => {
+    mockedGetRecords.mockResolvedValue([
+      {
+        id: 'synthetic-record-id',
+        user_id: 'user-123',
+        workout_set_id: 'workout-set-456',
+        exercise_name: 'Bench Press',
+        record_type: 'max_weight',
+        record_value: 80,
+        measurement_unit: 'kg',
+        achieved_at: '2026-11-30T10:00:00.000Z',
+      } as never,
+    ]);
+
+    mockTrainerState.data = [
+      {
+        trainer_id: 'trainer-123',
+        first_name: 'Alex',
+        last_name: 'Morgan',
+        avatar_url: null,
+        avatarUrl: null,
+      },
+    ];
+
+    mockAchievementSharesState.data = [
+      {
+        id: 'share-123',
+        owner_id: 'user-123',
+        trainer_id: 'trainer-123',
+        achievement_type: 'personal_record',
+        source_id: 'workout-set-456',
+        revoked_at: null,
+      },
+    ];
+
+    const { findAllByRole, findByRole } = await renderScreen();
+
+    const recordShareButtons = await findAllByRole('button', {
+      name: 'Share achievement',
+    });
+
+    fireEvent(recordShareButtons[0], 'click', {
+      nativeEvent: { pageX: 0, pageY: 0 },
+    });
+
+    const trainerButton = await findByRole('button', {
+      name: 'Alex Morgan, already shared',
+    });
+
+    expect(trainerButton.props.accessibilityState?.disabled).toBe(true);
+
+    fireEvent(trainerButton, 'click', {
+      nativeEvent: { pageX: 0, pageY: 0 },
+    });
+
+    expect(mockShareMutation.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('allows the owner to revoke an existing personal-record share', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+    mockedGetRecords.mockResolvedValue([
+      {
+        id: 'synthetic-record-id',
+        user_id: 'user-123',
+        workout_set_id: 'workout-set-456',
+        exercise_name: 'Bench Press',
+        record_type: 'max_weight',
+        record_value: 80,
+        measurement_unit: 'kg',
+        achieved_at: '2026-11-30T10:00:00.000Z',
+      } as never,
+    ]);
+
+    mockTrainerState.data = [
+      {
+        trainer_id: 'trainer-123',
+        first_name: 'Alex',
+        last_name: 'Morgan',
+        avatar_url: null,
+        avatarUrl: null,
+      },
+    ];
+
+    mockAchievementSharesState.data = [
+      {
+        id: 'share-123',
+        owner_id: 'user-123',
+        trainer_id: 'trainer-123',
+        achievement_type: 'personal_record',
+        source_id: 'workout-set-456',
+        revoked_at: null,
+      },
+    ];
+
+    const { findByRole, findByText } = await renderScreen();
+
+    expect(await findByText('Shared with Alex Morgan')).toBeTruthy();
+
+    const revokeButton = await findByRole('button', { name: 'Revoke' });
+
+    fireEvent(revokeButton, 'click', {
+      nativeEvent: { pageX: 0, pageY: 0 },
+    });
+
+    const confirmation = alertSpy.mock.calls.find(
+      (call) => call[0] === 'Revoke achievement access?',
+    );
+
+    expect(confirmation).toBeTruthy();
+
+    const alertButtons = confirmation?.[2] as Array<{
+      text: string;
+      onPress?: () => void | Promise<void>;
+    }>;
+
+    const confirmButton = alertButtons.find(
+      (button) => button.text === 'Revoke access',
+    );
+
+    expect(confirmButton).toBeTruthy();
+    await confirmButton?.onPress?.();
+
+    await waitFor(() => {
+      expect(mockRevokeMutation.mutateAsync).toHaveBeenCalledWith('share-123');
+    });
+
+    alertSpy.mockRestore();
+  });
+
 });

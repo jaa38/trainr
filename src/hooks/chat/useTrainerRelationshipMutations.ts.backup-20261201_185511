@@ -1,0 +1,52 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+
+import {
+  endTrainerRelationship,
+  requestTrainerRelationship,
+  respondToTrainerRelationship,
+} from '@/services/chat';
+import { useAuth } from '@/providers/AuthProvider';
+
+import { conversationKeys } from './useConversations';
+
+export function useTrainerRelationshipMutations() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const invalidateInbox = async () => {
+    if (!user?.id) return;
+
+    await queryClient.invalidateQueries({
+      queryKey: conversationKeys.inbox(user.id),
+    });
+  };
+
+  const requestMutation = useMutation({
+    mutationFn: (trainerId: string) =>
+      requestTrainerRelationship(trainerId),
+    onSuccess: invalidateInbox,
+  });
+
+  const respondMutation = useMutation({
+    mutationFn: ({
+      relationshipId,
+      response,
+    }: {
+      relationshipId: string;
+      response: 'accepted' | 'declined';
+    }) => respondToTrainerRelationship(relationshipId, response),
+    onSuccess: invalidateInbox,
+  });
+
+  const endMutation = useMutation({
+    mutationFn: (relationshipId: string) =>
+      endTrainerRelationship(relationshipId),
+    onSuccess: invalidateInbox,
+  });
+
+  return {
+    requestMutation,
+    respondMutation,
+    endMutation,
+  };
+}

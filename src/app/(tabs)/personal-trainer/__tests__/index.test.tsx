@@ -7,10 +7,24 @@ import { getPersonalRecords } from '@/services/personal-records';
 import { getPersonalWorkoutHistory } from '@/services/personal-workouts';
 import { getPersonalWorkoutStatistics } from '@/services/workout-statistics';
 import { getTrainerDashboard } from '@/services/trainer-dashboard';
+import { useAuth } from '@/providers/AuthProvider';
+import { useSharedProgressPhotos } from '@/hooks/trainer/useSharedProgressPhotos';
 import { TrainrThemeProvider } from '@/theme/ThemeProvider';
 
 jest.mock('lucide-react-native', () => ({
   ArrowRight: jest.fn(() => null),
+}));
+
+jest.mock('expo-image', () => ({
+  Image: () => null,
+}));
+
+jest.mock('@/providers/AuthProvider', () => ({
+  useAuth: jest.fn(),
+}));
+
+jest.mock('@/hooks/trainer/useSharedProgressPhotos', () => ({
+  useSharedProgressPhotos: jest.fn(),
 }));
 
 jest.mock('expo-router', () => {
@@ -57,6 +71,8 @@ jest.mock('@/services/exercise-performance-history', () => ({
 import PersonalTrainerHomeScreen from '../index';
 
 const mockedGetTrainerDashboard = jest.mocked(getTrainerDashboard);
+const mockedUseAuth = jest.mocked(useAuth);
+const mockedUseSharedProgressPhotos = jest.mocked(useSharedProgressPhotos);
 const mockedGetPersonalWorkoutHistory = jest.mocked(getPersonalWorkoutHistory);
 const mockedGetPersonalWorkoutStatistics = jest.mocked(getPersonalWorkoutStatistics);
 const mockedGetFitnessGoals = jest.mocked(getFitnessGoals);
@@ -64,6 +80,21 @@ const mockedGetPersonalRecords = jest.mocked(getPersonalRecords);
 const mockedGetExercisePerformanceHistory = jest.mocked(
   getExercisePerformanceHistory,
 );
+
+const sharedProgressPhoto = {
+  photo_id: 'photo-1',
+  owner_id: 'gym-goer-123',
+  storage_path: 'gym-goer-123/photo-1.jpg',
+  progress_date: '2026-11-20',
+  caption: 'First progress check-in',
+  shared_at: '2026-11-20T10:00:00.000Z',
+  client_first_name: 'Jordan',
+  client_last_name: 'Smith',
+  client_avatar_url: null,
+  clientAvatarUrl: null,
+  signedUrl: null,
+  imageError: true,
+};
 
 const exercisePerformanceHistory = [
   {
@@ -229,6 +260,17 @@ describe('Personal Trainer Dashboard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
+    mockedUseAuth.mockReturnValue({
+      user: { id: 'trainer-123' },
+    } as never);
+
+    mockedUseSharedProgressPhotos.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+
     mockedGetTrainerDashboard.mockResolvedValue(dashboard as never);
     mockedGetPersonalWorkoutHistory.mockResolvedValue(personalWorkouts as never);
     mockedGetPersonalWorkoutStatistics.mockResolvedValue(
@@ -282,6 +324,97 @@ describe('Personal Trainer Dashboard', () => {
     expect(mockedGetPersonalWorkoutHistory).not.toHaveBeenCalled();
     expect(mockedGetFitnessGoals).not.toHaveBeenCalled();
     expect(mockedGetPersonalRecords).not.toHaveBeenCalled();
+  });
+
+  it('shows the empty state when no clients have shared photos', async () => {
+    const { getByRole, getByText } = await renderScreen();
+
+    await fireEvent.press(getByRole('tab', { name: 'Progress tab' }));
+
+    expect(getByText('Shared with me')).toBeTruthy();
+    expect(getByText('No shared photos yet')).toBeTruthy();
+    expect(
+      getByText('When a gym-goer shares a progress photo with you, it will appear here.'),
+    ).toBeTruthy();
+  });
+
+  it('displays shared photo details and hides captions when none were shared', async () => {
+    mockedUseSharedProgressPhotos.mockReturnValue({
+      data: [
+        {
+          ...sharedProgressPhoto,
+          caption: null,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+
+    const { getByRole, getByText, queryByText } = await renderScreen();
+
+    await fireEvent.press(getByRole('tab', { name: 'Progress tab' }));
+
+    expect(getByText('1 PHOTO SHARED')).toBeTruthy();
+    expect(getByText('Jordan Smith')).toBeTruthy();
+    expect(getByText('20 Nov 2026')).toBeTruthy();
+    expect(getByText('Image unavailable')).toBeTruthy();
+    expect(queryByText('First progress check-in')).toBeNull();
+  });
+
+  it('displays a caption when the gym-goer has consented to share it', async () => {
+    mockedUseSharedProgressPhotos.mockReturnValue({
+      data: [sharedProgressPhoto],
+      isLoading: false,
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+
+    const { getByRole, getByText } = await renderScreen();
+
+    await fireEvent.press(getByRole('tab', { name: 'Progress tab' }));
+
+    expect(getByText('Jordan Smith')).toBeTruthy();
+    expect(getByText('First progress check-in')).toBeTruthy();
+  });
+
+  it('shows a loading state while shared photos are being fetched', async () => {
+    mockedUseSharedProgressPhotos.mockReturnValue({
+      data: [],
+      isLoading: true,
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+
+    const { getByRole, getByText } = await renderScreen();
+
+    await fireEvent.press(getByRole('tab', { name: 'Progress tab' }));
+
+    expect(getByText('Shared with me')).toBeTruthy();
+    expect(getByText('Loading shared progress photos...')).toBeTruthy();
+  });
+
+  it('allows the trainer to retry when shared photos fail to load', async () => {
+    const refetch = jest.fn();
+
+    mockedUseSharedProgressPhotos.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      refetch,
+    } as never);
+
+    const { getByRole, getByText } = await renderScreen();
+
+    await fireEvent.press(getByRole('tab', { name: 'Progress tab' }));
+
+    expect(
+      getByText("We couldn't load the photos shared with you."),
+    ).toBeTruthy();
+
+    await fireEvent.press(getByRole('button', { name: 'Try again' }));
+
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('loads and displays the trainer’s own workouts, goals and personal records', async () => {

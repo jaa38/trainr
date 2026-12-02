@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,7 +15,6 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
-import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { supabase } from '@/lib/supabase';
@@ -217,7 +215,9 @@ export default function ScheduleScreen() {
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
   const [cancellationBooking, setCancellationBooking] = useState<Booking | null>(null);
-  const [cancellationReason, setCancellationReason] = useState<CancellationReason | null>(null);
+  const [cancellationReason, setCancellationReason] = useState<CancellationReason | null>(
+    null,
+  );
   const [cancellationComments, setCancellationComments] = useState('');
   const [cancellingBookingId, setCancellingBookingId] = useState<string | null>(null);
 
@@ -549,7 +549,10 @@ export default function ScheduleScreen() {
     const comments = cancellationComments.trim();
 
     if (booking.status !== 'confirmed') {
-      Alert.alert('Booking already updated', 'Refresh your schedule before trying again.');
+      Alert.alert(
+        'Booking already updated',
+        'Refresh your schedule before trying again.',
+      );
       return;
     }
 
@@ -562,7 +565,10 @@ export default function ScheduleScreen() {
     }
 
     if (comments.length > 1000) {
-      Alert.alert('Comments too long', 'Cancellation comments must be 1,000 characters or fewer.');
+      Alert.alert(
+        'Comments too long',
+        'Cancellation comments must be 1,000 characters or fewer.',
+      );
       return;
     }
 
@@ -629,11 +635,8 @@ export default function ScheduleScreen() {
       return;
     }
 
-    const action = status === 'confirmed'
-      ? 'confirm'
-      : status === 'declined'
-        ? 'decline'
-        : 'complete';
+    const action =
+      status === 'confirmed' ? 'confirm' : status === 'declined' ? 'decline' : 'complete';
 
     setUpdatingBookingId(booking.id);
 
@@ -1011,7 +1014,7 @@ export default function ScheduleScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View
+        {/* <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -1052,7 +1055,7 @@ export default function ScheduleScreen() {
               }}
             />
           </View>
-        </View>
+        </View> */}
 
         {/* Schedule Welcome */}
         <View style={{ gap: spacing.xs }}>
@@ -1064,7 +1067,7 @@ export default function ScheduleScreen() {
             YOUR BUSINESS. YOUR IMPACT.
           </AppText>
 
-          <AppText variant="displayMedium" color={colors.text.primary}>
+          <AppText variant="displayLarge" color={colors.text.primary}>
             SCHEDULE.
           </AppText>
 
@@ -1103,9 +1106,7 @@ export default function ScheduleScreen() {
                   justifyContent: 'center',
                   paddingVertical: spacing.md,
                   borderRadius: 999,
-                  backgroundColor: selected
-                    ? colors.surface.default
-                    : 'transparent',
+                  backgroundColor: selected ? colors.surface.default : 'transparent',
                 }}
               >
                 <AppText
