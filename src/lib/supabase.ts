@@ -15,12 +15,51 @@ if (!supabaseUrl || !supabasePublishableKey) {
 
 const secureStorage = {
   getItem: async (key: string): Promise<string | null> => {
-    const value = await SecureStore.getItemAsync(key);
-    return value ?? null;
+    try {
+      const value = await SecureStore.getItemAsync(key);
+
+      if (key.includes("code-verifier")) {
+        console.log("[TRAINR Auth] SecureStore read:", {
+          keyType: key.includes("-flow-") ? "flow-specific" : "legacy",
+          found: value !== null,
+        });
+      }
+
+      return value ?? null;
+    } catch (error) {
+      if (key.includes("code-verifier")) {
+        console.error("[TRAINR Auth] SecureStore read failed:", {
+          keyType: key.includes("-flow-") ? "flow-specific" : "legacy",
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+
+      throw error;
+    }
   },
 
   setItem: async (key: string, value: string): Promise<void> => {
-    await SecureStore.setItemAsync(key, value);
+    try {
+      await SecureStore.setItemAsync(key, value);
+
+      if (key.includes("code-verifier")) {
+        const storedValue = await SecureStore.getItemAsync(key);
+
+        console.log("[TRAINR Auth] SecureStore write:", {
+          keyType: key.includes("-flow-") ? "flow-specific" : "legacy",
+          persisted: storedValue !== null,
+        });
+      }
+    } catch (error) {
+      if (key.includes("code-verifier")) {
+        console.error("[TRAINR Auth] SecureStore write failed:", {
+          keyType: key.includes("-flow-") ? "flow-specific" : "legacy",
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+
+      throw error;
+    }
   },
 
   removeItem: async (key: string): Promise<void> => {

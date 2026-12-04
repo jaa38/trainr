@@ -90,6 +90,14 @@ export default function AuthCallbackScreen() {
           );
         }
 
+        console.log("[TRAINR Auth] Callback received:", {
+          hasCode: Boolean(code),
+          hasFlowId: Boolean(flowId),
+          hasAccessToken: Boolean(accessToken),
+          hasRefreshToken: Boolean(refreshToken),
+          flow: flow ?? "none",
+        });
+
         if (code) {
           setDebugInfo('Authentication code received. Exchanging for a session...');
 
