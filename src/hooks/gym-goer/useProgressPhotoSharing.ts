@@ -19,11 +19,12 @@ export const progressPhotoSharingKeys = {
 
 export function useEligibleProgressPhotoTrainers(
   userId: string | undefined,
+  isGymGoer: boolean,
 ) {
   return useQuery({
     queryKey: progressPhotoSharingKeys.trainers(userId ?? ''),
     queryFn: getEligibleProgressPhotoTrainers,
-    enabled: Boolean(userId),
+    enabled: Boolean(userId) && isGymGoer,
     staleTime: 5 * 60 * 1000,
     refetchOnMount: true,
     refetchOnReconnect: true,

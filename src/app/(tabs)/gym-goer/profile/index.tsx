@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -9,13 +9,14 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useTrainrTheme } from '@/theme';
 
 export default function GymGoerProfileScreen() {
+  const router = useRouter();
   const { colors, spacing } = useTrainrTheme();
   const { user, profile, signOut } = useAuth();
 
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Prefer the saved profile name, then fall back to auth metadata.
+  // Prefer saved profile information over auth metadata.
   const profileFullName = [profile?.first_name, profile?.last_name]
     .filter(Boolean)
     .join(' ');
@@ -36,6 +37,55 @@ export default function GymGoerProfileScreen() {
       .slice(0, 2)
       .map((part) => part[0].toUpperCase())
       .join('') || 'TM';
+
+  // Personal details
+  const profileSections = [
+    {
+      title: 'Personal Information',
+      description: 'Manage your name, profile photo, date of birth and phone number.',
+      route: '/(tabs)/gym-goer/profile/personal-information',
+    },
+    {
+      title: 'Fitness Goals',
+      description: 'Manage your fitness goals, training preferences and experience.',
+      route: '/(tabs)/gym-goer/profile/fitness-goals',
+    },
+  ] as const;
+
+  // Personal fitness management
+  const fitnessSections = [
+    {
+      title: 'Personal Workouts',
+      description:
+        'Create your own workouts, record exercises and track your training progress.',
+      route: '/(tabs)/personal-workout',
+    },
+    {
+      title: 'Workout History',
+      description:
+        'Review your completed and ongoing workouts and monitor your training activity.',
+      route: '/(tabs)/gym-goer-workout/history',
+    },
+    {
+      title: 'Weight History',
+      description: 'Track your weight changes and review previous measurements.',
+      route: '/(tabs)/gym-goer-weight/history',
+    },
+  ] as const;
+
+  // TRAINR workspace
+  const workspaceSections = [
+    {
+      title: 'Messages',
+      description: 'Chat with your trainers and manage your conversations.',
+      route: '/(tabs)/chat',
+    },
+    {
+      title: 'Saved Trainers',
+      description: 'View and manage your favourite personal trainers.',
+      route: '/(tabs)/favourites',
+    },
+  ] as const;
 
   async function handleSignOut() {
     if (isSigningOut) return;
@@ -85,22 +135,22 @@ export default function GymGoerProfileScreen() {
           </AppText>
         </View>
 
-        {/* User Profile Card */}
+        {/* Gym-Goer Profile Card */}
         <View
           style={{
             alignItems: 'center',
             padding: spacing.xl,
-            gap: spacing.md,
             borderRadius: 20,
             borderWidth: 1,
             borderColor: colors.border.default,
             backgroundColor: colors.background.secondary,
+            gap: spacing.md,
           }}
         >
           <View
             style={{
-              width: 76,
-              height: 76,
+              width: 80,
+              height: 80,
               borderRadius: 24,
               backgroundColor: colors.brand.red,
               alignItems: 'center',
@@ -134,123 +184,154 @@ export default function GymGoerProfileScreen() {
           </View>
         </View>
 
-        {/* Current Weight Card */}
-        {/* <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View current weight and weight history"
-          onPress={() =>
-            router.push('/(tabs)/gym-goer-weight/history')
-          }
-          style={{
-            padding: spacing.lg,
-            gap: spacing.md,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border.default,
-            backgroundColor: colors.background.secondary,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <AppText
-              variant="caption"
-              color={colors.brand.red}
-            >
-              YOUR FITNESS PROGRESS
-            </AppText>
+        {/* Personal Details */}
+        <View style={{ gap: spacing.md }}>
+          <AppText variant="h2" color={colors.text.primary}>
+            PERSONAL DETAILS.
+          </AppText>
 
-            <Scale size={21} color={colors.brand.red} />
-          </View>
-
-          {isLoadingWeight ? (
-            <AppText
-              variant="bodySmall"
-              color={colors.text.secondary}
+          {profileSections.map((section) => (
+            <Pressable
+              key={section.route}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${section.title}`}
+              onPress={() => router.push(section.route)}
+              style={({ pressed }) => ({
+                minHeight: 76,
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: spacing.lg,
+                gap: spacing.md,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+                backgroundColor: colors.background.secondary,
+                opacity: pressed ? 0.75 : 1,
+              })}
             >
-              Loading your current weight...
-            </AppText>
-          ) : currentWeight ? (
-            <>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'baseline',
-                  gap: spacing.sm,
-                }}
-              >
-                <AppText
-                  variant="displayLarge"
-                  color={colors.text.primary}
-                >
-                  {currentWeight.value}
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  {section.title}
                 </AppText>
 
-                <AppText
-                  variant="h3"
-                  color={colors.text.secondary}
-                >
-                  {currentWeight.unit}
+                <AppText variant="bodySmall" color={colors.text.secondary}>
+                  {section.description}
                 </AppText>
               </View>
 
-              <AppText
-                variant="bodySmall"
-                color={colors.text.secondary}
-              >
-                Last recorded {formatWeightDate(currentWeight.recorded_at)}
-              </AppText>
-            </>
-          ) : (
-            <View style={{ gap: spacing.xs }}>
-              <AppText
-                variant="h3"
-                color={colors.text.primary}
-              >
-                No weight recorded yet
-              </AppText>
+              <ArrowRight size={20} color={colors.text.secondary} />
+            </Pressable>
+          ))}
+        </View>
 
-              <AppText
-                variant="bodySmall"
-                color={colors.text.secondary}
-              >
-                Record your first measurement to start tracking your progress.
-              </AppText>
-            </View>
-          )}
-
-          <View
-            style={{
-              borderTopWidth: 1,
-              borderTopColor: colors.border.default,
-              paddingTop: spacing.md,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <AppText
-              variant="button"
-              color={colors.brand.red}
-            >
-              {currentWeight ? 'View Weight History' : 'Record Your Weight'}
+        {/* Your Fitness */}
+        <View style={{ gap: spacing.md }}>
+          <View style={{ gap: spacing.sm }}>
+            <AppText variant="h2" color={colors.text.primary}>
+              YOUR FITNESS.
             </AppText>
 
-            <ArrowRight size={20} color={colors.brand.red} />
+            <AppText variant="body" color={colors.text.secondary}>
+              Your workouts. Your progress. Your goals.
+            </AppText>
           </View>
-        </Pressable> */}
 
-        {/* Profile Sections */}
+          {fitnessSections.map((section) => (
+            <Pressable
+              key={section.route}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${section.title}`}
+              onPress={() => router.push(section.route)}
+              style={({ pressed }) => ({
+                minHeight: 76,
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: spacing.lg,
+                gap: spacing.md,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+                backgroundColor: colors.background.secondary,
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  {section.title}
+                </AppText>
+
+                <AppText variant="bodySmall" color={colors.text.secondary}>
+                  {section.description}
+                </AppText>
+              </View>
+
+              <ArrowRight size={20} color={colors.text.secondary} />
+            </Pressable>
+          ))}
+        </View>
+
+        {/* TRAINR Workspace */}
         <View style={{ gap: spacing.md }}>
-          {/* Chat */}
+          <View style={{ gap: spacing.sm }}>
+            <AppText variant="h2" color={colors.text.primary}>
+              YOUR TRAINR WORKSPACE.
+            </AppText>
+
+            <AppText variant="body" color={colors.text.secondary}>
+              Stay connected with your trainers and manage your fitness experience.
+            </AppText>
+          </View>
+
+          {workspaceSections.map((section) => (
+            <Pressable
+              key={section.route}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${section.title}`}
+              onPress={() => router.push(section.route)}
+              style={({ pressed }) => ({
+                minHeight: 76,
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: spacing.lg,
+                gap: spacing.md,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+                backgroundColor: colors.background.secondary,
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  {section.title}
+                </AppText>
+
+                <AppText variant="bodySmall" color={colors.text.secondary}>
+                  {section.description}
+                </AppText>
+              </View>
+
+              <ArrowRight size={20} color={colors.text.secondary} />
+            </Pressable>
+          ))}
+        </View>
+
+        {/* App Preferences */}
+        <View style={{ gap: spacing.md }}>
+          <View style={{ gap: spacing.sm }}>
+            <AppText variant="h2" color={colors.text.primary}>
+              APP PREFERENCES.
+            </AppText>
+
+            <AppText variant="body" color={colors.text.secondary}>
+              Manage your app and notification preferences.
+            </AppText>
+          </View>
+
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open messages"
-            onPress={() => router.push('/(tabs)/chat')}
+            accessibilityLabel="Manage notification settings"
+            onPress={() => router.push('/(tabs)/notification-settings')}
             style={({ pressed }) => ({
               minHeight: 76,
               flexDirection: 'row',
@@ -266,258 +347,46 @@ export default function GymGoerProfileScreen() {
           >
             <View style={{ flex: 1, gap: spacing.xs }}>
               <AppText variant="h3" color={colors.text.primary}>
-                MESSAGES
+                Notification Settings
               </AppText>
 
               <AppText variant="bodySmall" color={colors.text.secondary}>
-                Chat with your trainers and manage your conversations.
+                Manage push notifications and device preferences.
               </AppText>
             </View>
 
             <ArrowRight size={20} color={colors.text.secondary} />
           </Pressable>
-
-          {/* Personal Information */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Manage personal information"
-            onPress={() => router.push('/(tabs)/gym-goer/profile/personal-information')}
-            style={({ pressed }) => ({
-              padding: spacing.lg,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: colors.border.default,
-              backgroundColor: colors.background.secondary,
-              gap: spacing.sm,
-              opacity: pressed ? 0.75 : 1,
-            })}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <AppText variant="h3" color={colors.text.primary}>
-                PERSONAL INFORMATION
-              </AppText>
-
-              <ArrowRight size={20} color={colors.text.secondary} />
-            </View>
-
-            <AppText variant="body" color={colors.text.secondary}>
-              Manage your name, profile photo, date of birth and phone number.
-            </AppText>
-          </Pressable>
-
-          {/* Fitness Goals and Preferences */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Manage fitness goals and preferences"
-            onPress={() => router.push('/(tabs)/gym-goer/profile/fitness-goals')}
-            style={({ pressed }) => ({
-              padding: spacing.lg,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: colors.border.default,
-              backgroundColor: colors.background.secondary,
-              gap: spacing.sm,
-              opacity: pressed ? 0.75 : 1,
-            })}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <AppText variant="h3" color={colors.text.primary}>
-                FITNESS GOALS
-              </AppText>
-
-              <ArrowRight size={20} color={colors.text.secondary} />
-            </View>
-
-            <AppText variant="body" color={colors.text.secondary}>
-              Manage your fitness goals, training preferences and experience.
-            </AppText>
-          </Pressable>
-
-          {/* Personal Workouts */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="View personal workouts"
-            onPress={() => router.push('/(tabs)/personal-workout')}
-            style={({ pressed }) => ({
-              padding: spacing.lg,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: colors.border.default,
-              backgroundColor: colors.background.secondary,
-              gap: spacing.sm,
-              opacity: pressed ? 0.75 : 1,
-            })}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <AppText variant="h3" color={colors.text.primary}>
-                PERSONAL WORKOUTS
-              </AppText>
-
-              <ArrowRight size={20} color={colors.text.secondary} />
-            </View>
-
-            <AppText variant="body" color={colors.text.secondary}>
-              Create your own workouts, record exercises and track your training progress.
-            </AppText>
-          </Pressable>
         </View>
-
-        {/* App Preferences */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Manage notification settings"
-          onPress={() => router.push('/(tabs)/notification-settings')}
-          style={({ pressed }) => ({
-            minHeight: 76,
-            flexDirection: 'row',
-            alignItems: 'center',
-            padding: spacing.lg,
-            gap: spacing.md,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border.default,
-            backgroundColor: colors.background.secondary,
-            opacity: pressed ? 0.75 : 1,
-          })}
-        >
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="h3" color={colors.text.primary}>
-              Notification Settings
-            </AppText>
-
-            <AppText variant="bodySmall" color={colors.text.secondary}>
-              Manage push notifications and device preferences.
-            </AppText>
-          </View>
-
-          <ArrowRight size={20} color={colors.text.secondary} />
-        </Pressable>
-
-        {/* Workout History */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View workout history"
-          onPress={() => router.push('/(tabs)/gym-goer-workout/history')}
-          style={{
-            minHeight: 68,
-            flexDirection: 'row',
-            alignItems: 'center',
-            padding: spacing.lg,
-            gap: spacing.md,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border.default,
-            backgroundColor: colors.background.secondary,
-          }}
-        >
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="h3" color={colors.text.primary}>
-              Workout History
-            </AppText>
-
-            <AppText variant="bodySmall" color={colors.text.secondary}>
-              Review your completed and ongoing workouts.
-            </AppText>
-          </View>
-
-          <ArrowRight size={20} color={colors.text.secondary} />
-        </Pressable>
-
-        {/* Weight History */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View weight history"
-          onPress={() => router.push('/(tabs)/gym-goer-weight/history')}
-          style={{
-            minHeight: 68,
-            flexDirection: 'row',
-            alignItems: 'center',
-            padding: spacing.lg,
-            gap: spacing.md,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border.default,
-            backgroundColor: colors.background.secondary,
-          }}
-        >
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="h3" color={colors.text.primary}>
-              Weight History
-            </AppText>
-
-            <AppText variant="bodySmall" color={colors.text.secondary}>
-              Track your weight changes and review previous measurements.
-            </AppText>
-          </View>
-
-          <ArrowRight size={20} color={colors.text.secondary} />
-        </Pressable>
-
-        {/* Saved Trainers */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View saved trainers"
-          onPress={() => router.push('/(tabs)/favourites')}
-          style={{
-            minHeight: 68,
-            flexDirection: 'row',
-            alignItems: 'center',
-            padding: spacing.lg,
-            gap: spacing.md,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border.default,
-            backgroundColor: colors.background.secondary,
-          }}
-        >
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="h3" color={colors.text.primary}>
-              Saved Trainers
-            </AppText>
-
-            <AppText variant="bodySmall" color={colors.text.secondary}>
-              View and manage your favourite coaches.
-            </AppText>
-          </View>
-
-          <ArrowRight size={20} color={colors.text.secondary} />
-        </Pressable>
 
         {/* Sign Out Error */}
         {errorMessage && (
-          <AppText variant="bodySmall" color={colors.text.error}>
-            {errorMessage}
-          </AppText>
+          <View
+            accessibilityRole="alert"
+            style={{
+              padding: spacing.md,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.brand.red,
+            }}
+          >
+            <AppText variant="bodySmall" color={colors.text.error}>
+              {errorMessage}
+            </AppText>
+          </View>
         )}
 
         {/* Sign Out */}
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Sign out of TRAINR"
           accessibilityState={{
             disabled: isSigningOut,
             busy: isSigningOut,
           }}
           disabled={isSigningOut}
           onPress={handleSignOut}
-          style={{
+          style={({ pressed }) => ({
             minHeight: 54,
             alignItems: 'center',
             justifyContent: 'center',
@@ -525,12 +394,25 @@ export default function GymGoerProfileScreen() {
             borderRadius: 14,
             borderWidth: 1,
             borderColor: colors.border.default,
-          }}
+            opacity: pressed ? 0.75 : 1,
+          })}
         >
           <AppText variant="buttonLarge" color={colors.text.primary}>
             {isSigningOut ? 'Signing Out…' : 'Sign Out'}
           </AppText>
         </Pressable>
+
+        {/* Footer */}
+        <View
+          style={{
+            alignItems: 'center',
+            paddingTop: spacing.md,
+          }}
+        >
+          <AppText variant="caption" color={colors.text.tertiary}>
+            TRAINR · TRAIN SMARTER. PERFORM BETTER.
+          </AppText>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

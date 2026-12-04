@@ -1,7 +1,7 @@
-
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
+import { Swipeable } from 'react-native-gesture-handler';
 import {
   ArrowLeft,
   CalendarDays,
@@ -24,10 +24,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
 import { useAuth } from '@/providers/AuthProvider';
@@ -118,26 +115,21 @@ export default function TrainerQualificationsScreen() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
-  const [removingCertificateId, setRemovingCertificateId] =
-    useState<string | null>(null);
+  const [removingCertificateId, setRemovingCertificateId] = useState<string | null>(null);
 
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [editingRecord, setEditingRecord] =
-    useState<TrainerQualification | null>(null);
+  const [editingRecord, setEditingRecord] = useState<TrainerQualification | null>(null);
 
   const [formValues, setFormValues] =
     useState<TrainerQualificationFormValues>(INITIAL_FORM);
 
-  const [fieldErrors, setFieldErrors] = useState<
-    Partial<Record<FormField, string>>
-  >({});
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FormField, string>>>({});
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Native date picker state
-  const [datePickerField, setDatePickerField] =
-    useState<DateField | null>(null);
+  const [datePickerField, setDatePickerField] = useState<DateField | null>(null);
 
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [isIOSDatePickerVisible, setIsIOSDatePickerVisible] = useState(false);
@@ -165,9 +157,7 @@ export default function TrainerQualificationsScreen() {
     } catch (error) {
       console.error('[Trainer Qualifications] Failed to load:', error);
 
-      setErrorMessage(
-        'Unable to load your qualifications. Please try again.',
-      );
+      setErrorMessage('Unable to load your qualifications. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -194,9 +184,7 @@ export default function TrainerQualificationsScreen() {
         console.error('[Trainer Qualifications] Failed to load:', error);
 
         if (isActive) {
-          setErrorMessage(
-            'Unable to load your qualifications. Please try again.',
-          );
+          setErrorMessage('Unable to load your qualifications. Please try again.');
         }
       } finally {
         if (isActive) {
@@ -366,11 +354,7 @@ export default function TrainerQualificationsScreen() {
 
     try {
       if (editingRecord) {
-        await updateTrainerQualification(
-          user.id,
-          editingRecord.id,
-          result.data,
-        );
+        await updateTrainerQualification(user.id, editingRecord.id, result.data);
       } else {
         await createTrainerQualification(user.id, result.data);
       }
@@ -387,9 +371,7 @@ export default function TrainerQualificationsScreen() {
       setIsIOSDatePickerVisible(false);
 
       setSuccessMessage(
-        editingRecord
-          ? 'Your record has been updated.'
-          : 'Your record has been added.',
+        editingRecord ? 'Your record has been updated.' : 'Your record has been added.',
       );
     } catch (error) {
       console.error('[Trainer Qualifications] Failed to save:', error);
@@ -433,10 +415,7 @@ export default function TrainerQualificationsScreen() {
 
               setSuccessMessage('Your record has been deleted.');
             } catch (error) {
-              console.error(
-                '[Trainer Qualifications] Failed to delete:',
-                error,
-              );
+              console.error('[Trainer Qualifications] Failed to delete:', error);
 
               setErrorMessage(
                 error instanceof Error
@@ -484,9 +463,7 @@ export default function TrainerQualificationsScreen() {
           style={{
             minHeight: options?.multiline ? 90 : 54,
             borderWidth: 1,
-            borderColor: fieldErrors[field]
-              ? colors.text.error
-              : colors.border.default,
+            borderColor: fieldErrors[field] ? colors.text.error : colors.border.default,
             borderRadius: 12,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.md,
@@ -531,9 +508,7 @@ export default function TrainerQualificationsScreen() {
             alignItems: 'center',
             justifyContent: 'space-between',
             borderWidth: 1,
-            borderColor: fieldErrors[field]
-              ? colors.text.error
-              : colors.border.default,
+            borderColor: fieldErrors[field] ? colors.text.error : colors.border.default,
             borderRadius: 12,
             paddingHorizontal: spacing.md,
             backgroundColor: colors.background.secondary,
@@ -620,9 +595,7 @@ export default function TrainerQualificationsScreen() {
                   justifyContent: 'center',
                   borderRadius: 12,
                   borderWidth: 1,
-                  borderColor: selected
-                    ? colors.brand.red
-                    : colors.border.default,
+                  borderColor: selected ? colors.brand.red : colors.border.default,
                   backgroundColor: selected
                     ? colors.background.secondary
                     : colors.background.primary,
@@ -630,9 +603,7 @@ export default function TrainerQualificationsScreen() {
               >
                 <AppText
                   variant="button"
-                  color={
-                    selected ? colors.brand.red : colors.text.secondary
-                  }
+                  color={selected ? colors.brand.red : colors.text.secondary}
                 >
                   {category.label}
                 </AppText>
@@ -649,12 +620,7 @@ export default function TrainerQualificationsScreen() {
   // --------------------------------------------------
 
   async function handleUploadCertificate(record: TrainerQualification) {
-    if (
-      !user?.id ||
-      uploadingId ||
-      viewingId ||
-      removingCertificateId
-    ) {
+    if (!user?.id || uploadingId || viewingId || removingCertificateId) {
       return;
     }
 
@@ -679,21 +645,14 @@ export default function TrainerQualificationsScreen() {
 
       uploadedPath = await uploadTrainerCertificate(user.id, asset);
 
-      await attachTrainerCertificate(
-        user.id,
-        record.id,
-        uploadedPath,
-      );
+      await attachTrainerCertificate(user.id, record.id, uploadedPath);
 
       // The new certificate is attached. Keep it if later cleanup fails.
       const newCertificatePath = uploadedPath;
       uploadedPath = null;
 
       // Remove the previous file only after the new file is attached.
-      if (
-        record.certificate_path &&
-        record.certificate_path !== newCertificatePath
-      ) {
+      if (record.certificate_path && record.certificate_path !== newCertificatePath) {
         try {
           await deleteTrainerCertificateFile(record.certificate_path);
         } catch (cleanupError) {
@@ -708,10 +667,7 @@ export default function TrainerQualificationsScreen() {
       setRecords(updatedRecords);
       setSuccessMessage('Certificate uploaded successfully.');
     } catch (error) {
-      console.error(
-        '[Trainer Qualifications] Certificate upload failed:',
-        error,
-      );
+      console.error('[Trainer Qualifications] Certificate upload failed:', error);
 
       // If attaching failed, remove the newly uploaded orphaned file.
       if (uploadedPath) {
@@ -736,12 +692,7 @@ export default function TrainerQualificationsScreen() {
   }
 
   async function handleViewCertificate(record: TrainerQualification) {
-    if (
-      !record.certificate_path ||
-      viewingId ||
-      uploadingId ||
-      removingCertificateId
-    ) {
+    if (!record.certificate_path || viewingId || uploadingId || removingCertificateId) {
       return;
     }
 
@@ -749,20 +700,13 @@ export default function TrainerQualificationsScreen() {
     setErrorMessage(null);
 
     try {
-      const signedUrl = await getTrainerCertificateUrl(
-        record.certificate_path,
-      );
+      const signedUrl = await getTrainerCertificateUrl(record.certificate_path);
 
       await Linking.openURL(signedUrl);
     } catch (error) {
-      console.error(
-        '[Trainer Qualifications] Certificate viewing failed:',
-        error,
-      );
+      console.error('[Trainer Qualifications] Certificate viewing failed:', error);
 
-      setErrorMessage(
-        'Unable to open this certificate. Please try again.',
-      );
+      setErrorMessage('Unable to open this certificate. Please try again.');
     } finally {
       setViewingId(null);
     }
@@ -783,12 +727,7 @@ export default function TrainerQualificationsScreen() {
           text: 'Remove',
           style: 'destructive',
           onPress: async () => {
-            if (
-              !user?.id ||
-              removingCertificateId ||
-              uploadingId ||
-              viewingId
-            ) {
+            if (!user?.id || removingCertificateId || uploadingId || viewingId) {
               return;
             }
 
@@ -799,9 +738,7 @@ export default function TrainerQualificationsScreen() {
             try {
               await removeTrainerCertificate(user.id, record.id);
 
-              const updatedRecords = await getTrainerQualifications(
-                user.id,
-              );
+              const updatedRecords = await getTrainerQualifications(user.id);
               setRecords(updatedRecords);
 
               setSuccessMessage('Certificate removed successfully.');
@@ -859,10 +796,7 @@ export default function TrainerQualificationsScreen() {
           }}
         >
           {isUploading ? (
-            <ActivityIndicator
-              size="small"
-              color={colors.brand.red}
-            />
+            <ActivityIndicator size="small" color={colors.brand.red} />
           ) : (
             <Upload size={16} color={colors.brand.red} />
           )}
@@ -906,10 +840,7 @@ export default function TrainerQualificationsScreen() {
             }}
           >
             {isViewing ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.brand.red}
-              />
+              <ActivityIndicator size="small" color={colors.brand.red} />
             ) : (
               <Eye size={16} color={colors.brand.red} />
             )}
@@ -937,10 +868,7 @@ export default function TrainerQualificationsScreen() {
             }}
           >
             {isUploading ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.brand.red}
-              />
+              <ActivityIndicator size="small" color={colors.brand.red} />
             ) : (
               <Upload size={16} color={colors.brand.red} />
             )}
@@ -968,10 +896,7 @@ export default function TrainerQualificationsScreen() {
             }}
           >
             {isRemoving ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.text.error}
-              />
+              <ActivityIndicator size="small" color={colors.text.error} />
             ) : (
               <Trash2 size={16} color={colors.text.error} />
             )}
@@ -990,74 +915,42 @@ export default function TrainerQualificationsScreen() {
   // --------------------------------------------------
 
   function renderRecord(record: TrainerQualification) {
-    return (
-      <View
-        key={record.id}
-        style={{
-          padding: spacing.lg,
-          gap: spacing.md,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: colors.border.default,
-          backgroundColor: colors.background.secondary,
-        }}
-      >
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="h3" color={colors.text.primary}>
-            {record.qualification_name}
-          </AppText>
+    const isActionDisabled =
+      deletingId === record.id ||
+      uploadingId !== null ||
+      viewingId !== null ||
+      removingCertificateId !== null;
 
-          {record.issuing_organisation ? (
-            <AppText variant="bodySmall" color={colors.text.secondary}>
-              {record.issuing_organisation}
-            </AppText>
-          ) : null}
-
-          {record.date_obtained ? (
-            <AppText variant="caption" color={colors.text.tertiary}>
-              Obtained: {formatDateForDisplay(record.date_obtained)}
-            </AppText>
-          ) : null}
-
-          {record.expiry_date ? (
-            <AppText variant="caption" color={colors.text.tertiary}>
-              Expires: {formatDateForDisplay(record.expiry_date)}
-            </AppText>
-          ) : null}
-        </View>
-
-        {renderCertificateActions(record)}
-
+    function renderSwipeActions() {
+      return (
         <View
           style={{
             flexDirection: 'row',
-            gap: spacing.md,
-            borderTopWidth: 1,
-            borderTopColor: colors.border.default,
-            paddingTop: spacing.md,
+            alignItems: 'stretch',
+            gap: spacing.xs,
+            paddingLeft: spacing.sm,
           }}
         >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Edit ${record.qualification_name}`}
-            disabled={
-              deletingId === record.id ||
-              uploadingId !== null ||
-              viewingId !== null ||
-              removingCertificateId !== null
-            }
+            accessibilityState={{ disabled: isActionDisabled }}
+            disabled={isActionDisabled}
             onPress={() => openEdit(record)}
-            style={{
-              flexDirection: 'row',
+            style={({ pressed }) => ({
+              width: 76,
               alignItems: 'center',
+              justifyContent: 'center',
               gap: spacing.xs,
-              paddingVertical: spacing.xs,
-              paddingRight: spacing.md,
-            }}
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: colors.brand.black,
+              backgroundColor: colors.brand.white,
+              opacity: pressed ? 0.7 : isActionDisabled ? 0.5 : 1,
+            })}
           >
-            <Pencil size={16} color={colors.brand.red} />
-
-            <AppText variant="button" color={colors.brand.red}>
+            <Pencil size={18} color={colors.brand.black} />
+            <AppText variant="caption" color={colors.brand.black}>
               EDIT
             </AppText>
           </Pressable>
@@ -1065,35 +958,82 @@ export default function TrainerQualificationsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Delete ${record.qualification_name}`}
-            disabled={
-              deletingId === record.id ||
-              uploadingId !== null ||
-              viewingId !== null ||
-              removingCertificateId !== null
-            }
-            onPress={() => confirmDelete(record)}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.xs,
-              paddingVertical: spacing.xs,
+            accessibilityState={{
+              disabled: isActionDisabled,
+              busy: deletingId === record.id,
             }}
+            disabled={isActionDisabled}
+            onPress={() => confirmDelete(record)}
+            style={({ pressed }) => ({
+              width: 76,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: spacing.xs,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: colors.brand.red,
+              backgroundColor: colors.brand.red,
+              opacity: pressed ? 0.8 : isActionDisabled ? 0.5 : 1,
+            })}
           >
             {deletingId === record.id ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.text.error}
-              />
+              <ActivityIndicator size="small" color={colors.text.error} />
             ) : (
-              <Trash2 size={16} color={colors.text.error} />
+              <Trash2 size={18} color="#FFFFFF" />
             )}
-
-            <AppText variant="button" color={colors.text.error}>
+            <AppText variant="caption" color="#FFFFFF">
               DELETE
             </AppText>
           </Pressable>
         </View>
-      </View>
+      );
+    }
+
+    return (
+      <Swipeable
+        key={record.id}
+        renderRightActions={renderSwipeActions}
+        overshootRight={false}
+        rightThreshold={40}
+        friction={2}
+      >
+        <View
+          style={{
+            padding: spacing.lg,
+            gap: spacing.md,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: colors.border.default,
+            backgroundColor: colors.background.secondary,
+          }}
+        >
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="h3" color={colors.text.primary}>
+              {record.qualification_name}
+            </AppText>
+
+            {record.issuing_organisation ? (
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                {record.issuing_organisation}
+              </AppText>
+            ) : null}
+
+            {record.date_obtained ? (
+              <AppText variant="caption" color={colors.text.tertiary}>
+                Obtained: {formatDateForDisplay(record.date_obtained)}
+              </AppText>
+            ) : null}
+
+            {record.expiry_date ? (
+              <AppText variant="caption" color={colors.text.tertiary}>
+                Expires: {formatDateForDisplay(record.expiry_date)}
+              </AppText>
+            ) : null}
+          </View>
+
+          {renderCertificateActions(record)}
+        </View>
+      </Swipeable>
     );
   }
 
@@ -1106,9 +1046,7 @@ export default function TrainerQualificationsScreen() {
     title: string,
     description: string,
   ) {
-    const sectionRecords = records.filter(
-      (record) => record.category === category,
-    );
+    const sectionRecords = records.filter((record) => record.category === category);
 
     return (
       <View style={{ gap: spacing.md }}>
@@ -1123,9 +1061,7 @@ export default function TrainerQualificationsScreen() {
         </View>
 
         {sectionRecords.length > 0 ? (
-          <View style={{ gap: spacing.md }}>
-            {sectionRecords.map(renderRecord)}
-          </View>
+          <View style={{ gap: spacing.md }}>{sectionRecords.map(renderRecord)}</View>
         ) : (
           <View
             style={{
@@ -1138,16 +1074,12 @@ export default function TrainerQualificationsScreen() {
             }}
           >
             <AppText variant="body" color={colors.text.secondary}>
-              No{' '}
-              {category === 'qualification'
-                ? 'qualifications'
-                : 'certifications'}{' '}
+              No {category === 'qualification' ? 'qualifications' : 'certifications'}{' '}
               added yet.
             </AppText>
 
             <AppText variant="caption" color={colors.text.tertiary}>
-              Add your details to help gym-goers understand your
-              professional background.
+              Add your details to help gym-goers understand your professional background.
             </AppText>
           </View>
         )}
@@ -1172,10 +1104,7 @@ export default function TrainerQualificationsScreen() {
           <Plus size={18} color={colors.brand.red} />
 
           <AppText variant="button" color={colors.brand.red}>
-            ADD{' '}
-            {category === 'qualification'
-              ? 'QUALIFICATION'
-              : 'CERTIFICATION'}
+            ADD {category === 'qualification' ? 'QUALIFICATION' : 'CERTIFICATION'}
           </AppText>
         </Pressable>
       </View>
@@ -1246,9 +1175,9 @@ export default function TrainerQualificationsScreen() {
           </AppText>
 
           <AppText variant="body" color={colors.text.secondary}>
-            Showcase your professional education, qualifications and
-            certifications. Keep your credentials up to date to help
-            gym-goers understand your experience and expertise.
+            Showcase your professional education, qualifications and certifications. Keep
+            your credentials up to date to help gym-goers understand your experience and
+            expertise.
           </AppText>
         </View>
 
@@ -1405,78 +1334,67 @@ export default function TrainerQualificationsScreen() {
               {renderDateField('expiryDate')}
 
               {/* iOS Native Date Picker */}
-              {Platform.OS === 'ios' &&
-                isIOSDatePickerVisible &&
-                datePickerField && (
+              {Platform.OS === 'ios' && isIOSDatePickerVisible && datePickerField && (
+                <View
+                  style={{
+                    padding: spacing.md,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.border.default,
+                    backgroundColor: colors.background.secondary,
+                    gap: spacing.sm,
+                  }}
+                >
+                  <AppText variant="body" color={colors.text.primary}>
+                    Select {DATE_FIELD_LABELS[datePickerField].toLowerCase()}
+                  </AppText>
+
+                  <DateTimePicker
+                    value={selectedDate}
+                    mode="date"
+                    display="spinner"
+                    onValueChange={handleDateValueChange}
+                    onDismiss={handleDateDismiss}
+                    style={{ alignSelf: 'stretch' }}
+                  />
+
                   <View
                     style={{
-                      padding: spacing.md,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: colors.border.default,
-                      backgroundColor: colors.background.secondary,
-                      gap: spacing.sm,
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                     }}
                   >
-                    <AppText variant="body" color={colors.text.primary}>
-                      Select{' '}
-                      {DATE_FIELD_LABELS[
-                        datePickerField
-                      ].toLowerCase()}
-                    </AppText>
-
-                    <DateTimePicker
-                      value={selectedDate}
-                      mode="date"
-                      display="spinner"
-                      onValueChange={handleDateValueChange}
-                      onDismiss={handleDateDismiss}
-                      style={{ alignSelf: 'stretch' }}
-                    />
-
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        if (datePickerField) {
+                          clearDate(datePickerField);
+                        }
                       }}
+                      style={{ padding: spacing.sm }}
                     >
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                          if (datePickerField) {
-                            clearDate(datePickerField);
-                          }
-                        }}
-                        style={{ padding: spacing.sm }}
-                      >
-                        <AppText
-                          variant="button"
-                          color={colors.text.error}
-                        >
-                          CLEAR
-                        </AppText>
-                      </Pressable>
+                      <AppText variant="button" color={colors.text.error}>
+                        CLEAR
+                      </AppText>
+                    </Pressable>
 
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={confirmIOSDate}
-                        style={{ padding: spacing.sm }}
-                      >
-                        <AppText
-                          variant="button"
-                          color={colors.brand.red}
-                        >
-                          DONE
-                        </AppText>
-                      </Pressable>
-                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={confirmIOSDate}
+                      style={{ padding: spacing.sm }}
+                    >
+                      <AppText variant="button" color={colors.brand.red}>
+                        DONE
+                      </AppText>
+                    </Pressable>
                   </View>
-                )}
+                </View>
+              )}
 
               <AppText variant="caption" color={colors.text.tertiary}>
-                Select dates using your device&apos;s native date picker.
-                Expiry date is optional.
+                Select dates using your device&apos;s native date picker. Expiry date is
+                optional.
               </AppText>
 
               {/* Modal Error */}
@@ -1538,17 +1456,15 @@ export default function TrainerQualificationsScreen() {
       </Modal>
 
       {/* Android Native Date Dialog */}
-      {Platform.OS === 'android' &&
-        isModalVisible &&
-        datePickerField && (
-          <DateTimePicker
-            value={selectedDate}
-            mode="date"
-            display="default"
-            onValueChange={handleDateValueChange}
-            onDismiss={handleDateDismiss}
-          />
-        )}
+      {Platform.OS === 'android' && isModalVisible && datePickerField && (
+        <DateTimePicker
+          value={selectedDate}
+          mode="date"
+          display="default"
+          onValueChange={handleDateValueChange}
+          onDismiss={handleDateDismiss}
+        />
+      )}
     </SafeAreaView>
   );
 }

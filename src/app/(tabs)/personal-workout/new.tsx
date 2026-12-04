@@ -96,39 +96,60 @@ export default function NewPersonalWorkoutScreen() {
     <Screen
       scroll
       keyboardAvoiding
-      contentContainerStyle={{ paddingTop: spacing.lg, paddingBottom: spacing.xxxl }}
+      contentContainerStyle={{
+        paddingTop: spacing.lg,
+        paddingBottom: spacing.xxxl,
+      }}
     >
       <View style={{ gap: spacing.xl }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
+        {/* Header — matches the Training Specialities screen */}
+        <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            alignSelf: 'flex-start',
-            gap: spacing.sm,
-            paddingVertical: spacing.xs,
+            gap: spacing.md,
           }}
         >
-          <ArrowLeft size={20} color={colors.text.primary} />
-          <AppText variant="bodyMedium" color={colors.text.primary}>
-            Back
-          </AppText>
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            hitSlop={8}
+            onPress={() => router.back()}
+            style={{
+              width: 42,
+              height: 42,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.border.default,
+            }}
+          >
+            <ArrowLeft size={20} color={colors.text.primary} />
+          </Pressable>
 
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="caption" color={colors.brand.red} weight="700">
-            PERSONAL WORKOUTS
-          </AppText>
-          <AppText variant="h1" color={colors.text.primary}>
+          <AppText variant="h2" color={colors.text.primary}>
             New workout
-          </AppText>
-          <AppText variant="body" color={colors.text.secondary}>
-            Set up your session before adding exercises and recording your sets.
           </AppText>
         </View>
 
+        {/* Introduction */}
+        <View style={{ gap: spacing.sm }}>
+          <AppText variant="caption" color={colors.brand.red} weight="700">
+            PERSONAL WORKOUTS
+          </AppText>
+
+          <AppText variant="h1" color={colors.text.primary}>
+            Set up your session.
+          </AppText>
+
+          <AppText variant="body" color={colors.text.secondary}>
+            Create your workout, choose a training category and add any notes before
+            recording your exercises and sets.
+          </AppText>
+        </View>
+
+        {/* Workout details */}
         <View style={{ gap: spacing.md }}>
           <Input
             label="Workout name"
@@ -202,11 +223,21 @@ export default function NewPersonalWorkoutScreen() {
         </View>
 
         {errorMessage ? (
-          <AppText variant="bodySmall" color={colors.text.error}>
-            {errorMessage}
-          </AppText>
+          <View
+            accessibilityRole="alert"
+            style={{
+              padding: spacing.md,
+              borderRadius: 12,
+              backgroundColor: colors.background.secondary,
+            }}
+          >
+            <AppText variant="bodySmall" color={colors.text.error}>
+              {errorMessage}
+            </AppText>
+          </View>
         ) : null}
 
+        {/* Actions */}
         <View style={{ gap: spacing.sm }}>
           <Button
             fullWidth

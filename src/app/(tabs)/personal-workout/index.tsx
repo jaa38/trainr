@@ -160,7 +160,10 @@ export default function PersonalWorkoutOverviewScreen() {
     isLoading: trainersLoading,
     isError: trainersError,
     refetch: refetchTrainers,
-  } = useEligibleProgressPhotoTrainers(user?.id);
+  } = useEligibleProgressPhotoTrainers(
+    user?.id,
+    profile?.role === 'gym_goer',
+  );
 
   const {
     data: achievementShares = [],

@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from 'expo-router';
-import { ArrowLeft, Check, Pencil, Plus, Star, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, Plus, Star } from 'lucide-react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form';
 import {
@@ -14,6 +15,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Swipeable } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
@@ -347,194 +349,236 @@ export default function TrainerSessionRatesScreen() {
     );
   }
 
+  function renderRateSwipeActions(
+    record: TrainerSessionRate,
+    closeSwipeable: () => void,
+  ) {
+    const needsConfirmation =
+      record.requires_confirmation || !record.session_type || !record.training_format;
+
+    const canSetDefault =
+      !record.is_default && !needsConfirmation && record.status === 'active';
+
+    return (
+      <View
+        style={{
+          flexDirection: 'row',
+          marginLeft: spacing.sm,
+          borderRadius: 18,
+          overflow: 'hidden',
+        }}
+      >
+        {/* Edit */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit session rate"
+          disabled={isSaving || Boolean(deletingId) || Boolean(defaultingId)}
+          onPress={() => {
+            closeSwipeable();
+            openEdit(record);
+          }}
+          style={{
+            width: 104,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.background.secondary,
+            gap: spacing.sm,
+          }}
+        >
+          <MaterialCommunityIcons
+            name="pencil-outline"
+            size={26}
+            color={colors.text.primary}
+          />
+
+          <AppText variant="button" color={colors.text.primary}>
+            Edit
+          </AppText>
+        </Pressable>
+
+        {/* Make Default */}
+        {canSetDefault ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Make default session rate"
+            disabled={Boolean(defaultingId) || Boolean(deletingId)}
+            onPress={() => {
+              closeSwipeable();
+              void handleSetDefault(record);
+            }}
+            style={{
+              width: 112,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: colors.brand.redLight,
+              gap: spacing.sm,
+            }}
+          >
+            <MaterialCommunityIcons
+              name="star-outline"
+              size={26}
+              color={colors.brand.red}
+            />
+
+            <AppText variant="button" color={colors.brand.red}>
+              Default
+            </AppText>
+          </Pressable>
+        ) : null}
+
+        {/* Delete */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete session rate"
+          disabled={Boolean(deletingId) || Boolean(defaultingId)}
+          onPress={() => {
+            closeSwipeable();
+            confirmDelete(record);
+          }}
+          style={{
+            width: 104,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.brand.red,
+            gap: spacing.sm,
+          }}
+        >
+          <MaterialCommunityIcons name="trash-can-outline" size={26} color="#FFFFFF" />
+
+          <AppText variant="button" color="#FFFFFF">
+            Delete
+          </AppText>
+        </Pressable>
+      </View>
+    );
+  }
+
   function renderRateCard(record: TrainerSessionRate) {
     const needsConfirmation =
       record.requires_confirmation || !record.session_type || !record.training_format;
 
-    const isDeleting = deletingId === record.id;
-    const isDefaulting = defaultingId === record.id;
-
     return (
-      <View
+      <Swipeable
         key={record.id}
-        style={{
-          padding: spacing.lg,
-          gap: spacing.md,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: record.is_default ? colors.brand.red : colors.border.default,
-          backgroundColor: colors.background.secondary,
+        renderRightActions={(_, __, swipeableMethods) =>
+          renderRateSwipeActions(record, swipeableMethods.close)
+        }
+        enabled={!isSaving && deletingId === null && defaultingId === null}
+        friction={2}
+        rightThreshold={45}
+        overshootRight={false}
+        containerStyle={{
+          overflow: 'visible',
         }}
       >
-        {/* Session Information */}
         <View
           style={{
-            flexDirection: 'row',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
+            padding: spacing.lg,
+            gap: spacing.md,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: record.is_default ? colors.brand.red : colors.border.default,
+            backgroundColor: colors.background.secondary,
           }}
         >
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="h3" color={colors.text.primary}>
-              {getSessionTypeLabel(record.session_type)}
-            </AppText>
+          {/* Session Information */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: spacing.sm,
+            }}
+          >
+            <View style={{ flex: 1, gap: spacing.xs }}>
+              <AppText variant="h3" color={colors.text.primary}>
+                {getSessionTypeLabel(record.session_type)}
+              </AppText>
 
-            <AppText variant="bodySmall" color={colors.text.secondary}>
-              {record.session_duration_minutes} minutes ·{' '}
-              {getFormatLabel(record.training_format)}
-            </AppText>
-          </View>
-
-          {record.is_default ? (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: spacing.xs,
-                paddingHorizontal: spacing.sm,
-                paddingVertical: spacing.xs,
-                borderRadius: 999,
-                backgroundColor: colors.brand.redLight,
-              }}
-            >
-              <Star size={13} color={colors.brand.red} fill={colors.brand.red} />
-
-              <AppText variant="caption" color={colors.brand.red}>
-                DEFAULT
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                {record.session_duration_minutes} minutes ·{' '}
+                {getFormatLabel(record.training_format)}
               </AppText>
             </View>
-          ) : null}
-        </View>
 
-        {/* Session Price */}
-        <AppText variant="h2" color={colors.text.primary}>
-          {formatPrice(record.session_rate, record.currency)}
-        </AppText>
+            {record.is_default ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.xs,
+                  paddingHorizontal: spacing.sm,
+                  paddingVertical: spacing.xs,
+                  borderRadius: 999,
+                  backgroundColor: colors.brand.redLight,
+                }}
+              >
+                <Star size={13} color={colors.brand.red} fill={colors.brand.red} />
 
-        {/* Status */}
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-          }}
-        >
-          <AppText variant="caption" color={colors.text.secondary}>
-            {record.status.toUpperCase()}
+                <AppText variant="caption" color={colors.brand.red}>
+                  DEFAULT
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Session Price */}
+          <AppText variant="h2" color={colors.text.primary}>
+            {formatPrice(record.session_rate, record.currency)}
           </AppText>
+
+          {/* Status */}
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: spacing.sm,
+            }}
+          >
+            <AppText variant="caption" color={colors.text.secondary}>
+              {record.status.toUpperCase()}
+            </AppText>
+
+            {needsConfirmation ? (
+              <AppText variant="caption" color={colors.text.error}>
+                NEEDS CONFIRMATION
+              </AppText>
+            ) : (
+              <AppText variant="caption" color={colors.text.secondary}>
+                CONFIRMED
+              </AppText>
+            )}
+          </View>
 
           {needsConfirmation ? (
-            <AppText variant="caption" color={colors.text.error}>
-              NEEDS CONFIRMATION
+            <AppText variant="bodySmall" color={colors.text.secondary}>
+              Complete the missing session type and training format to confirm this rate.
+              Your existing price has been preserved.
             </AppText>
-          ) : (
-            <AppText variant="caption" color={colors.text.secondary}>
-              CONFIRMED
-            </AppText>
-          )}
-        </View>
-
-        {needsConfirmation ? (
-          <AppText variant="bodySmall" color={colors.text.secondary}>
-            Complete the missing session type and training format to confirm this rate.
-            Your existing price has been preserved.
-          </AppText>
-        ) : null}
-
-        {/* Actions */}
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit session rate"
-            disabled={isSaving || isDeleting}
-            onPress={() => openEdit(record)}
-            style={{
-              minHeight: 42,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: spacing.xs,
-              paddingHorizontal: spacing.md,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: colors.border.default,
-              opacity: isSaving || isDeleting ? 0.5 : 1,
-            }}
-          >
-            <Pencil size={15} color={colors.text.primary} />
-
-            <AppText variant="button" color={colors.text.primary}>
-              EDIT
-            </AppText>
-          </Pressable>
-
-          {!record.is_default && !needsConfirmation && record.status === 'active' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Set as default session rate"
-              disabled={Boolean(defaultingId)}
-              onPress={() => void handleSetDefault(record)}
-              style={{
-                minHeight: 42,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: spacing.xs,
-                paddingHorizontal: spacing.md,
-                borderRadius: 10,
-                backgroundColor: colors.brand.redLight,
-                opacity: defaultingId ? 0.6 : 1,
-              }}
-            >
-              {isDefaulting ? (
-                <ActivityIndicator size="small" color={colors.brand.red} />
-              ) : (
-                <Check size={15} color={colors.brand.red} />
-              )}
-
-              <AppText variant="button" color={colors.brand.red}>
-                MAKE DEFAULT
-              </AppText>
-            </Pressable>
           ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Delete session rate"
-            disabled={Boolean(deletingId) || Boolean(defaultingId)}
-            onPress={() => confirmDelete(record)}
+          {/* Swipe Hint */}
+          <View
             style={{
-              minHeight: 42,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
               gap: spacing.xs,
-              paddingHorizontal: spacing.md,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: colors.text.error,
-              opacity: isDeleting ? 0.6 : 1,
+              paddingTop: spacing.xs,
             }}
           >
-            {isDeleting ? (
-              <ActivityIndicator size="small" color={colors.text.error} />
-            ) : (
-              <Trash2 size={15} color={colors.text.error} />
-            )}
+            <MaterialCommunityIcons
+              name="gesture-swipe-left"
+              size={17}
+              color={colors.text.secondary}
+            />
 
-            <AppText variant="button" color={colors.text.error}>
-              DELETE
+            <AppText variant="caption" color={colors.text.secondary}>
+              Swipe left to manage this rate
             </AppText>
-          </Pressable>
+          </View>
         </View>
-      </View>
+      </Swipeable>
     );
   }
 

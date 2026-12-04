@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
-import { MessageCircle } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   RefreshControl,
   View,
 } from 'react-native';
@@ -13,8 +14,8 @@ import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Card';
 import { EmptyState, ErrorState, Loading } from '@/components/Feedback/States';
 import { Screen } from '@/components/Screen';
-import { useAuth } from '@/providers/AuthProvider';
 import { useConversations } from '@/hooks/chat/useConversations';
+import { useAuth } from '@/providers/AuthProvider';
 import { useTrainrTheme } from '@/theme';
 import type { InboxConversation } from '@/types/chat';
 
@@ -54,10 +55,7 @@ function formatConversationTime(value: string | null) {
 }
 
 function getParticipantName(conversation: InboxConversation) {
-  const name = [
-    conversation.other_first_name,
-    conversation.other_last_name,
-  ]
+  const name = [conversation.other_first_name, conversation.other_last_name]
     .filter(Boolean)
     .join(' ')
     .trim();
@@ -127,10 +125,7 @@ function ConversationRow({
               {participantName}
             </AppText>
 
-            <AppText
-              variant="caption"
-              color={theme.colors.text.secondary}
-            >
+            <AppText variant="caption" color={theme.colors.text.secondary}>
               {formatConversationTime(conversation.last_message_at)}
             </AppText>
           </View>
@@ -146,9 +141,7 @@ function ConversationRow({
             <AppText
               variant="bodySmall"
               color={
-                unreadCount > 0
-                  ? theme.colors.text.primary
-                  : theme.colors.text.secondary
+                unreadCount > 0 ? theme.colors.text.primary : theme.colors.text.secondary
               }
               weight={unreadCount > 0 ? '600' : '400'}
               numberOfLines={1}
@@ -170,11 +163,7 @@ function ConversationRow({
                   justifyContent: 'center',
                 }}
               >
-                <AppText
-                  variant="caption"
-                  color="#FFFFFF"
-                  weight="700"
-                >
+                <AppText variant="caption" color="#FFFFFF" weight="700">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </AppText>
               </View>
@@ -192,9 +181,10 @@ export default function ChatInboxScreen() {
   const theme = useTrainrTheme();
   const { conversationsQuery } = useConversations();
 
+  const { colors, spacing } = theme;
+
   const conversations = useMemo(
-    () =>
-      conversationsQuery.data?.pages.flat() ?? [],
+    () => conversationsQuery.data?.pages.flat() ?? [],
     [conversationsQuery.data],
   );
 
@@ -249,20 +239,44 @@ export default function ChatInboxScreen() {
         contentContainerStyle={{
           flexGrow: 1,
           paddingHorizontal: theme.sizes.screenPadding,
-          paddingTop: theme.spacing.xl,
-          paddingBottom: theme.spacing.xxxl,
+          paddingTop: spacing.lg,
+          paddingBottom: spacing.xxxl,
         }}
         ListHeaderComponent={
-          <View style={{ marginBottom: theme.spacing.xl }}>
-            <AppText variant="h1">
-              Chat
-            </AppText>
-
-            <AppText
-              variant="bodySmall"
-              color={theme.colors.text.secondary}
-              style={{ marginTop: theme.spacing.xs }}
+          <View style={{ marginBottom: spacing.xl }}>
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+                marginBottom: spacing.md,
+              }}
             >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => router.back()}
+                style={{
+                  width: 42,
+                  height: 42,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.border.default,
+                }}
+              >
+                <ArrowLeft size={20} color={colors.text.primary} />
+              </Pressable>
+
+              <AppText variant="h2" color={colors.text.primary}>
+                Chat
+              </AppText>
+            </View>
+
+            {/* Description */}
+            <AppText variant="bodySmall" color={colors.text.secondary}>
               Stay connected with your fitness community.
             </AppText>
           </View>
@@ -272,23 +286,20 @@ export default function ChatInboxScreen() {
           <RefreshControl
             refreshing={conversationsQuery.isRefetching}
             onRefresh={() => void conversationsQuery.refetch()}
-            tintColor={theme.colors.primary}
-            colors={[theme.colors.primary]}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
         onEndReached={() => {
-          if (
-            conversationsQuery.hasNextPage &&
-            !conversationsQuery.isFetchingNextPage
-          ) {
+          if (conversationsQuery.hasNextPage && !conversationsQuery.isFetchingNextPage) {
             void conversationsQuery.fetchNextPage();
           }
         }}
         onEndReachedThreshold={0.4}
         ListFooterComponent={
           conversationsQuery.isFetchingNextPage ? (
-            <View style={{ paddingVertical: theme.spacing.lg }}>
-              <ActivityIndicator color={theme.colors.primary} />
+            <View style={{ paddingVertical: spacing.lg }}>
+              <ActivityIndicator color={colors.primary} />
             </View>
           ) : null
         }

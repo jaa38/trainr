@@ -18,15 +18,14 @@ import { AppText } from '@/components/AppText';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { IconButton } from '@/components/IconButton';
 import { Input } from '@/components/Input';
 import { Screen } from '@/components/Screen';
 import type { ProgressPhotoWithUrl } from '@/hooks/gym-goer/useProgressPhotos';
 import { useProgressPhotos } from '@/hooks/gym-goer/useProgressPhotos';
 import {
   useEligibleProgressPhotoTrainers,
-  useProgressPhotoShares,
   useProgressPhotoShareMutations,
+  useProgressPhotoShares,
 } from '@/hooks/gym-goer/useProgressPhotoSharing';
 import { useAuth } from '@/providers/AuthProvider';
 import type { ProgressPhotoLayout } from '@/services/progress-photo-preferences';
@@ -95,7 +94,7 @@ export default function ProgressPhotosScreen() {
     isLoading: trainersLoading,
     isError: trainersError,
     refetch: refetchTrainers,
-  } = useEligibleProgressPhotoTrainers(user?.id);
+  } = useEligibleProgressPhotoTrainers(user?.id, profile?.role === 'gym_goer');
 
   const {
     data: photoShares = [],
@@ -104,8 +103,9 @@ export default function ProgressPhotosScreen() {
     refetch: refetchPhotoShares,
   } = useProgressPhotoShares(selectedPhoto?.id);
 
-  const { shareMutation, revokeMutation } =
-    useProgressPhotoShareMutations(selectedPhoto?.id);
+  const { shareMutation, revokeMutation } = useProgressPhotoShareMutations(
+    selectedPhoto?.id,
+  );
 
   const activePhotoShares = photoShares.filter((share) => !share.revoked_at);
 
@@ -114,7 +114,9 @@ export default function ProgressPhotosScreen() {
   const [caption, setCaption] = useState('');
 
   const photos = galleryQuery.data ?? [];
+
   const groupedPhotos = useMemo(() => groupPhotosByDate(photos), [photos]);
+
   const comparisonPhotos = useMemo(
     () =>
       comparisonPhotoIds
@@ -128,10 +130,14 @@ export default function ProgressPhotosScreen() {
 
     getProgressPhotoLayoutPreference()
       .then((savedLayout) => {
-        if (mounted) setLayout(savedLayout);
+        if (mounted) {
+          setLayout(savedLayout);
+        }
       })
       .finally(() => {
-        if (mounted) setPreferenceLoaded(true);
+        if (mounted) {
+          setPreferenceLoaded(true);
+        }
       });
 
     return () => {
@@ -175,6 +181,7 @@ export default function ProgressPhotosScreen() {
       if (uploadedPhoto) {
         setUploadSheetVisible(false);
         setCaption('');
+
         Alert.alert('Photo added', 'Your progress photo has been saved privately.');
       }
     } catch (error) {
@@ -200,17 +207,24 @@ export default function ProgressPhotosScreen() {
     const trainer = eligibleTrainers.find(
       (item) => item.trainer_id === selectedTrainerId,
     );
+
     const trainerName = trainer
-      ? [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') || 'this trainer'
+      ? [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') ||
+        'this trainer'
       : 'this trainer';
 
     Alert.alert(
       'Share progress photo?',
       `Give ${trainerName} access to this photo?${
-        includeCaption ? ' Your caption will also be shared.' : ' Your caption will remain private.'
+        includeCaption
+          ? ' Your caption will also be shared.'
+          : ' Your caption will remain private.'
       }`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
         {
           text: 'Share photo',
           onPress: async () => {
@@ -219,8 +233,10 @@ export default function ProgressPhotosScreen() {
                 trainerId: selectedTrainerId,
                 includeCaption,
               });
+
               setSelectedTrainerId(null);
               setIncludeCaption(false);
+
               Alert.alert('Photo shared', `${trainerName} can now view this photo.`);
             } catch (error) {
               Alert.alert(
@@ -239,13 +255,17 @@ export default function ProgressPhotosScreen() {
       'Revoke photo access?',
       `${trainerName} will no longer be able to access this progress photo.`,
       [
-        { text: 'Keep access', style: 'cancel' },
+        {
+          text: 'Keep access',
+          style: 'cancel',
+        },
         {
           text: 'Revoke access',
           style: 'destructive',
           onPress: async () => {
             try {
               await revokeMutation.mutateAsync(trainerId);
+
               Alert.alert('Access revoked', `${trainerName}'s access has been revoked.`);
             } catch (error) {
               Alert.alert(
@@ -260,12 +280,11 @@ export default function ProgressPhotosScreen() {
   };
 
   const getTrainerName = (trainerId: string) => {
-    const trainer = eligibleTrainers.find(
-      (item) => item.trainer_id === trainerId,
-    );
+    const trainer = eligibleTrainers.find((item) => item.trainer_id === trainerId);
 
     return trainer
-      ? [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') || 'TRAINR trainer'
+      ? [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') ||
+          'TRAINR trainer'
       : `Trainer ${trainerId.slice(0, 8)}`;
   };
 
@@ -274,7 +293,10 @@ export default function ProgressPhotosScreen() {
       'Delete progress photo?',
       'This photo and its sharing records will be permanently removed. This action cannot be undone.',
       [
-        { text: 'Keep photo', style: 'cancel' },
+        {
+          text: 'Keep photo',
+          style: 'cancel',
+        },
         {
           text: 'Delete photo',
           style: 'destructive',
@@ -338,86 +360,85 @@ export default function ProgressPhotosScreen() {
     const isComparisonSelected = selectionIndex !== -1;
 
     return (
-    <Pressable
-      key={photo.id}
-      accessibilityRole="button"
-      accessibilityLabel={
-        comparisonMode
-          ? `Select progress photo from ${formatProgressDate(photo.progress_date)}`
-          : `Progress photo from ${formatProgressDate(photo.progress_date)}`
-      }
-      accessibilityState={
-        comparisonMode ? { selected: isComparisonSelected } : undefined
-      }
-      onPress={() =>
-        comparisonMode
-          ? toggleComparisonPhoto(photo.id)
-          : setSelectedPhoto(photo)
-      }
-      style={{
-        flex: 1,
-        minWidth: 0,
-        marginBottom: spacing.md,
-      }}
-    >
-      <View
+      <Pressable
+        key={photo.id}
+        accessibilityRole="button"
+        accessibilityLabel={
+          comparisonMode
+            ? `Select progress photo from ${formatProgressDate(photo.progress_date)}`
+            : `Progress photo from ${formatProgressDate(photo.progress_date)}`
+        }
+        accessibilityState={
+          comparisonMode ? { selected: isComparisonSelected } : undefined
+        }
+        onPress={() =>
+          comparisonMode ? toggleComparisonPhoto(photo.id) : setSelectedPhoto(photo)
+        }
         style={{
-          aspectRatio: 0.82,
-          overflow: 'hidden',
-          borderRadius: radius.md,
-          backgroundColor: colors.surface.muted,
-          borderColor:
-            comparisonMode && isComparisonSelected
-              ? colors.primary
-              : colors.border.default,
-          borderWidth:
-            comparisonMode && isComparisonSelected ? 3 : 1,
+          flex: 1,
+          minWidth: 0,
+          marginBottom: spacing.md,
         }}
       >
-        {photo.signedUrl ? (
-          <Image
-            source={{ uri: photo.signedUrl }}
-            contentFit="cover"
-            transition={180}
-            style={{ width: '100%', height: '100%' }}
-          />
-        ) : (
-          <View
-            style={{
-              flex: 1,
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: spacing.sm,
-            }}
-          >
-            <Images size={28} color={colors.text.tertiary} />
-            <AppText variant="caption" color={colors.text.secondary} align="center">
-              {photo.imageError ? 'Image unavailable' : 'Loading image'}
-            </AppText>
-          </View>
-        )}
-      </View>
+        <View
+          style={{
+            aspectRatio: 0.82,
+            overflow: 'hidden',
+            borderRadius: radius.md,
+            backgroundColor: colors.surface.muted,
+            borderColor:
+              comparisonMode && isComparisonSelected
+                ? colors.primary
+                : colors.border.default,
+            borderWidth: comparisonMode && isComparisonSelected ? 3 : 1,
+          }}
+        >
+          {photo.signedUrl ? (
+            <Image
+              source={{ uri: photo.signedUrl }}
+              contentFit="cover"
+              transition={180}
+              style={{
+                width: '100%',
+                height: '100%',
+              }}
+            />
+          ) : (
+            <View
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: spacing.sm,
+              }}
+            >
+              <Images size={28} color={colors.text.tertiary} />
 
-      <AppText
-        variant="caption"
-        color={colors.text.secondary}
-        style={{ marginTop: spacing.xs }}
-      >
-        {formatProgressDate(photo.progress_date)}
-      </AppText>
+              <AppText variant="caption" color={colors.text.secondary} align="center">
+                {photo.imageError ? 'Image unavailable' : 'Loading image'}
+              </AppText>
+            </View>
+          )}
+        </View>
 
-      {comparisonMode ? (
         <AppText
           variant="caption"
-          color={isComparisonSelected ? colors.primary : colors.text.secondary}
+          color={colors.text.secondary}
           style={{ marginTop: spacing.xs }}
         >
-          {isComparisonSelected
-            ? `Selected ${selectionIndex + 1}`
-            : 'Tap to select'}
+          {formatProgressDate(photo.progress_date)}
         </AppText>
-      ) : null}
-    </Pressable>
+
+        {comparisonMode ? (
+          <AppText
+            variant="caption"
+            color={isComparisonSelected ? colors.primary : colors.text.secondary}
+            style={{ marginTop: spacing.xs }}
+          >
+            {isComparisonSelected ? `Selected ${selectionIndex + 1}` : 'Tap to select'}
+          </AppText>
+        ) : null}
+      </Pressable>
     );
   };
 
@@ -425,6 +446,7 @@ export default function ProgressPhotosScreen() {
     return (
       <Screen>
         <AppText variant="h3">Progress Photos</AppText>
+
         <AppText color={colors.text.secondary}>
           Progress photo galleries are available to gym-goers.
         </AppText>
@@ -435,7 +457,13 @@ export default function ProgressPhotosScreen() {
   return (
     <>
       <Screen scroll>
-        <View style={{ paddingTop: spacing.sm, paddingBottom: spacing.xxxl }}>
+        <View
+          style={{
+            paddingTop: spacing.sm,
+            paddingBottom: spacing.xxxl,
+          }}
+        >
+          {/* Header */}
           <View
             style={{
               flexDirection: 'row',
@@ -444,18 +472,35 @@ export default function ProgressPhotosScreen() {
               marginBottom: spacing.xl,
             }}
           >
-            <IconButton accessibilityLabel="Go back" onPress={() => router.back()}>
-              <ArrowLeft size={22} color={colors.text.primary} />
-            </IconButton>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => router.back()}
+              style={{
+                width: 42,
+                height: 42,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: colors.border.default,
+              }}
+            >
+              <ArrowLeft size={20} color={colors.text.primary} />
+            </Pressable>
 
             <View style={{ flex: 1 }}>
-              <AppText variant="h2">Progress Photos</AppText>
+              <AppText variant="h2" color={colors.text.primary}>
+                Progress Photos
+              </AppText>
+
               <AppText variant="caption" color={colors.text.secondary}>
                 Your private fitness journey
               </AppText>
             </View>
           </View>
 
+          {/* Privacy Notice */}
           <Card variant="outlined" style={{ marginBottom: spacing.xl }}>
             <View
               style={{
@@ -466,8 +511,14 @@ export default function ProgressPhotosScreen() {
             >
               <LockKeyhole size={20} color={colors.primary} />
 
-              <View style={{ flex: 1, gap: spacing.xs }}>
+              <View
+                style={{
+                  flex: 1,
+                  gap: spacing.xs,
+                }}
+              >
                 <AppText variant="bodyMedium">Your photos are private</AppText>
+
                 <AppText variant="bodySmall" color={colors.text.secondary}>
                   Only you can access your progress photos unless you explicitly choose to
                   share them with a trainer.
@@ -476,6 +527,7 @@ export default function ProgressPhotosScreen() {
             </View>
           </Card>
 
+          {/* Upload Progress Photo */}
           <Button
             fullWidth
             onPress={openUploadSheet}
@@ -484,7 +536,13 @@ export default function ProgressPhotosScreen() {
             Add Progress Photo
           </Button>
 
-          <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+          {/* Photo Comparison */}
+          <View
+            style={{
+              marginTop: spacing.md,
+              gap: spacing.sm,
+            }}
+          >
             <Button
               fullWidth
               variant="outline"
@@ -499,6 +557,7 @@ export default function ProgressPhotosScreen() {
                 <AppText variant="caption" color={colors.text.secondary}>
                   Select two photos to compare ({comparisonPhotoIds.length}/2 selected).
                 </AppText>
+
                 <Button
                   fullWidth
                   disabled={comparisonPhotoIds.length !== 2}
@@ -510,6 +569,7 @@ export default function ProgressPhotosScreen() {
             ) : null}
           </View>
 
+          {/* Gallery Header */}
           <View
             style={{
               marginTop: spacing.xl,
@@ -522,11 +582,13 @@ export default function ProgressPhotosScreen() {
           >
             <View style={{ flex: 1 }}>
               <AppText variant="h3">Your Gallery</AppText>
+
               <AppText variant="caption" color={colors.text.secondary}>
                 {photos.length} {photos.length === 1 ? 'photo' : 'photos'}
               </AppText>
             </View>
 
+            {/* Gallery Layout Toggle */}
             <View
               style={{
                 flexDirection: 'row',
@@ -539,7 +601,9 @@ export default function ProgressPhotosScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Grid view"
-                accessibilityState={{ selected: layout === 'grid' }}
+                accessibilityState={{
+                  selected: layout === 'grid',
+                }}
                 onPress={() => handleLayoutChange('grid')}
                 style={{
                   width: 42,
@@ -560,7 +624,9 @@ export default function ProgressPhotosScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Timeline view"
-                accessibilityState={{ selected: layout === 'timeline' }}
+                accessibilityState={{
+                  selected: layout === 'timeline',
+                }}
                 onPress={() => handleLayoutChange('timeline')}
                 style={{
                   width: 42,
@@ -580,6 +646,7 @@ export default function ProgressPhotosScreen() {
             </View>
           </View>
 
+          {/* Gallery Content */}
           {galleryQuery.isLoading || !preferenceLoaded ? (
             <View
               style={{
@@ -589,6 +656,7 @@ export default function ProgressPhotosScreen() {
               }}
             >
               <ActivityIndicator color={colors.primary} />
+
               <AppText color={colors.text.secondary}>Loading your gallery...</AppText>
             </View>
           ) : galleryQuery.isError ? (
@@ -596,6 +664,7 @@ export default function ProgressPhotosScreen() {
               <AppText variant="bodyMedium">
                 We couldn't load your progress photos.
               </AppText>
+
               <AppText
                 variant="bodySmall"
                 color={colors.text.secondary}
@@ -605,6 +674,7 @@ export default function ProgressPhotosScreen() {
                   ? galleryQuery.error.message
                   : 'Please try again.'}
               </AppText>
+
               <Button
                 variant="outline"
                 fullWidth
@@ -615,6 +685,7 @@ export default function ProgressPhotosScreen() {
               </Button>
             </Card>
           ) : comparisonVisible && comparisonPhotos.length === 2 ? (
+            /* Photo Comparison */
             <View style={{ gap: spacing.lg }}>
               <View
                 style={{
@@ -624,17 +695,31 @@ export default function ProgressPhotosScreen() {
                 }}
               >
                 <AppText variant="h3">Photo comparison</AppText>
+
                 <Button size="small" variant="ghost" onPress={cancelComparison}>
                   Done
                 </Button>
               </View>
 
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  gap: spacing.sm,
+                }}
+              >
                 {comparisonPhotos.map((photo, index) => (
-                  <View key={photo.id} style={{ flex: 1, minWidth: 0, gap: spacing.sm }}>
+                  <View
+                    key={photo.id}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      gap: spacing.sm,
+                    }}
+                  >
                     <AppText variant="bodyMedium" align="center">
                       {index === 0 ? 'Before' : 'After'}
                     </AppText>
+
                     {photo.signedUrl ? (
                       <Image
                         source={{ uri: photo.signedUrl }}
@@ -661,7 +746,12 @@ export default function ProgressPhotosScreen() {
                         </AppText>
                       </View>
                     )}
-                    <AppText variant="caption" color={colors.text.secondary} align="center">
+
+                    <AppText
+                      variant="caption"
+                      color={colors.text.secondary}
+                      align="center"
+                    >
                       {formatProgressDate(photo.progress_date)}
                     </AppText>
                   </View>
@@ -682,6 +772,7 @@ export default function ProgressPhotosScreen() {
               </AppText>
             </View>
           ) : photos.length === 0 ? (
+            /* Empty Gallery */
             <Card
               variant="outlined"
               style={{
@@ -691,18 +782,22 @@ export default function ProgressPhotosScreen() {
               }}
             >
               <Images size={38} color={colors.text.tertiary} />
+
               <AppText variant="h3" align="center">
                 Your journey starts here
               </AppText>
+
               <AppText variant="bodySmall" color={colors.text.secondary} align="center">
                 Add your first progress photo to start building a private visual record of
                 your fitness journey.
               </AppText>
+
               <Button variant="outline" onPress={openUploadSheet}>
                 Add your first photo
               </Button>
             </Card>
           ) : layout === 'grid' ? (
+            /* Grid Gallery */
             <View
               style={{
                 flexDirection: 'row',
@@ -717,6 +812,7 @@ export default function ProgressPhotosScreen() {
               ))}
             </View>
           ) : (
+            /* Timeline Gallery */
             <View style={{ gap: spacing.xl }}>
               {groupedPhotos.map(([date, datePhotos]) => (
                 <View key={date} style={{ gap: spacing.md }}>
@@ -728,6 +824,7 @@ export default function ProgressPhotosScreen() {
                     }}
                   >
                     <CalendarDays size={17} color={colors.text.secondary} />
+
                     <AppText variant="bodyMedium">{formatProgressDate(date)}</AppText>
                   </View>
 
@@ -756,6 +853,7 @@ export default function ProgressPhotosScreen() {
         </View>
       </Screen>
 
+      {/* Upload Progress Photo Sheet */}
       <BottomSheet
         visible={uploadSheetVisible}
         onClose={() => setUploadSheetVisible(false)}
@@ -801,6 +899,7 @@ export default function ProgressPhotosScreen() {
         </AppText>
       </BottomSheet>
 
+      {/* Progress Photo Details Sheet */}
       <BottomSheet
         visible={Boolean(selectedPhoto) && !sharingSheetVisible}
         onClose={() => setSelectedPhoto(null)}
@@ -866,6 +965,7 @@ export default function ProgressPhotosScreen() {
         </Button>
       </BottomSheet>
 
+      {/* Share Progress Photo Sheet */}
       <BottomSheet
         visible={sharingSheetVisible}
         closeDisabled={shareMutation.isPending || revokeMutation.isPending}
@@ -877,9 +977,7 @@ export default function ProgressPhotosScreen() {
             fullWidth
             loading={shareMutation.isPending}
             disabled={
-              !selectedTrainerId ||
-              shareMutation.isPending ||
-              revokeMutation.isPending
+              !selectedTrainerId || shareMutation.isPending || revokeMutation.isPending
             }
             onPress={confirmShare}
           >
@@ -896,10 +994,13 @@ export default function ProgressPhotosScreen() {
             <AppText color={colors.text.secondary}>
               Unable to load current sharing permissions.
             </AppText>
+
             <Button
               size="small"
               variant="outline"
-              onPress={() => { void refetchPhotoShares(); }}
+              onPress={() => {
+                void refetchPhotoShares();
+              }}
             >
               Retry permissions
             </Button>
@@ -927,10 +1028,12 @@ export default function ProgressPhotosScreen() {
               >
                 <View style={{ flex: 1 }}>
                   <AppText variant="bodyMedium">{trainerName}</AppText>
+
                   <AppText variant="caption" color={colors.text.secondary}>
                     {share.include_caption ? 'Caption shared' : 'Photo only'}
                   </AppText>
                 </View>
+
                 <Button
                   size="small"
                   variant="outline"
@@ -945,7 +1048,13 @@ export default function ProgressPhotosScreen() {
           })
         )}
 
-        <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+        {/* Select Trainer */}
+        <View
+          style={{
+            gap: spacing.sm,
+            marginTop: spacing.lg,
+          }}
+        >
           <AppText variant="bodyMedium">Share with a trainer</AppText>
 
           {trainersLoading ? (
@@ -955,10 +1064,13 @@ export default function ProgressPhotosScreen() {
               <AppText color={colors.text.secondary}>
                 Unable to load eligible trainers. Please try again.
               </AppText>
+
               <Button
                 size="small"
                 variant="outline"
-                onPress={() => { void refetchTrainers(); }}
+                onPress={() => {
+                  void refetchTrainers();
+                }}
               >
                 Retry trainers
               </Button>
@@ -972,7 +1084,9 @@ export default function ProgressPhotosScreen() {
               const trainerName =
                 [trainer.first_name, trainer.last_name].filter(Boolean).join(' ') ||
                 'TRAINR trainer';
+
               const isSelected = selectedTrainerId === trainer.trainer_id;
+
               const alreadyShared = activePhotoShares.some(
                 (share) => share.trainer_id === trainer.trainer_id,
               );
@@ -982,7 +1096,10 @@ export default function ProgressPhotosScreen() {
                   key={trainer.trainer_id}
                   accessibilityRole="button"
                   accessibilityLabel={`Share with ${trainerName}`}
-                  accessibilityState={{ selected: isSelected, disabled: alreadyShared }}
+                  accessibilityState={{
+                    selected: isSelected,
+                    disabled: alreadyShared,
+                  }}
                   disabled={alreadyShared}
                   onPress={() => setSelectedTrainerId(trainer.trainer_id)}
                   style={{
@@ -1001,12 +1118,14 @@ export default function ProgressPhotosScreen() {
                 >
                   <View style={{ flex: 1 }}>
                     <AppText variant="bodyMedium">{trainerName}</AppText>
+
                     {alreadyShared ? (
                       <AppText variant="caption" color={colors.text.secondary}>
                         Already has access
                       </AppText>
                     ) : null}
                   </View>
+
                   <AppText
                     variant="caption"
                     color={isSelected ? colors.primary : colors.text.secondary}
@@ -1019,10 +1138,13 @@ export default function ProgressPhotosScreen() {
           )}
         </View>
 
+        {/* Caption Sharing Preference */}
         <Pressable
           accessibilityRole="checkbox"
           accessibilityLabel="Include caption when sharing"
-          accessibilityState={{ checked: includeCaption }}
+          accessibilityState={{
+            checked: includeCaption,
+          }}
           onPress={() => setIncludeCaption((current) => !current)}
           style={{
             flexDirection: 'row',
@@ -1045,11 +1167,15 @@ export default function ProgressPhotosScreen() {
             }}
           >
             {includeCaption ? (
-              <AppText color="#FFFFFF" variant="caption">✓</AppText>
+              <AppText color="#FFFFFF" variant="caption">
+                ✓
+              </AppText>
             ) : null}
           </View>
+
           <View style={{ flex: 1 }}>
             <AppText variant="bodyMedium">Include caption when sharing</AppText>
+
             <AppText variant="caption" color={colors.text.secondary}>
               Off by default. Your caption remains private unless you opt in.
             </AppText>
@@ -1057,7 +1183,8 @@ export default function ProgressPhotosScreen() {
         </Pressable>
 
         <AppText variant="caption" color={colors.text.secondary}>
-          Sharing a photo does not grant chat access. You can revoke photo access at any time.
+          Sharing a photo does not grant chat access. You can revoke photo access at any
+          time.
         </AppText>
       </BottomSheet>
     </>

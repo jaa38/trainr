@@ -81,6 +81,12 @@
         "projectId": "3135e087-6ca0-4476-99de-c591f8667bb9"
       }
     },
-    "owner": "jaa38"
+    "owner": "jaa38",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3135e087-6ca0-4476-99de-c591f8667bb9"
+    }
   }
 }
