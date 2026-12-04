@@ -110,7 +110,7 @@ describe('useProgressPhotoSharing hooks', () => {
       const { Wrapper } = createWrapper();
 
       const { result } = await renderHook(
-        () => useEligibleProgressPhotoTrainers('user-1'),
+        () => useEligibleProgressPhotoTrainers('user-1', true),
         { wrapper: Wrapper },
       );
 
@@ -125,7 +125,19 @@ describe('useProgressPhotoSharing hooks', () => {
       const { Wrapper } = createWrapper();
 
       const { result } = await renderHook(
-        () => useEligibleProgressPhotoTrainers(undefined),
+        () => useEligibleProgressPhotoTrainers(undefined, true),
+        { wrapper: Wrapper },
+      );
+
+      expect(result.current.fetchStatus).toBe('idle');
+      expect(mockedGetEligibleTrainers).not.toHaveBeenCalled();
+    });
+
+    it('does not fetch trainers when the user is not a gym-goer', async () => {
+      const { Wrapper } = createWrapper();
+
+      const { result } = await renderHook(
+        () => useEligibleProgressPhotoTrainers('user-1', false),
         { wrapper: Wrapper },
       );
 
