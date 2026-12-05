@@ -151,7 +151,7 @@ export default function ExerciseLibraryScreen() {
   const filteredExercises = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return exercises.filter((exercise) => {
+    const results = exercises.filter((exercise) => {
       const isOwned = exercise.created_by === user?.id;
 
       const matchesFilter =
@@ -172,6 +172,8 @@ export default function ExerciseLibraryScreen() {
 
       return matchesFilter && searchableContent.includes(query);
     });
+
+    return results;
   }, [exercises, search, activeFilter, user?.id]);
 
   const sharedCount = exercises.filter(
