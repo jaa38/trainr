@@ -1,4 +1,3 @@
-
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import {
@@ -7,19 +6,22 @@ import {
   Award,
   BadgeCheck,
   Clock,
+  Copy,
   MapPin,
+  Share2,
   ShieldCheck,
   ShieldX,
   Star,
 } from 'lucide-react-native';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   Pressable,
   ScrollView,
+  Share,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,6 +31,17 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useTrainerRelationshipMutations } from '@/hooks/chat/useTrainerRelationshipMutations';
 import { useTrainerRelationships } from '@/hooks/chat/useTrainerRelationships';
 import { createOrGetConversation } from '@/services/chat';
+import * as Clipboard from 'expo-clipboard';
+import {
+  createTrainerProfileUrl,
+  createTrainerReferralUrl,
+  getSafeTrainerReferralToken,
+} from '@/services/trainer-profile-sharing';
+import { ensureTrainerReferralLink } from '@/services/trainer-referral-links';
+import {
+  getOrCreateReferralVisitSessionId,
+  resolveTrainerReferralVisit,
+} from '@/services/trainer-referral-visits';
 import { Button } from '@/components/Button';
 import {
   discoverPublishedTrainers,
@@ -45,13 +58,17 @@ import { useTrainrTheme } from '@/theme';
 import { formatCurrency } from '../../../utils/formatCurrency';
 
 export default function TrainerProfileScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, ref } = useLocalSearchParams<{
+    id: string;
+    ref?: string | string[];
+  }>();
   const theme = useTrainrTheme();
   const { colors, spacing } = theme;
   const { user, profile } = useAuth();
   const { relationshipsQuery } = useTrainerRelationships();
   const { requestMutation } = useTrainerRelationshipMutations();
   const [isOpeningChat, setIsOpeningChat] = useState(false);
+  const attemptedReferralVisits = useRef(new Set<string>());
 
   const [trainer, setTrainer] = useState<PublishedTrainer | null>(null);
 
@@ -418,7 +435,139 @@ const formatRate = (item: PublishedTrainer) => {
     });
   };
 
+  const isOwnTrainerProfile = Boolean(
+    user?.id &&
+      profile?.role === 'trainer' &&
+      trainer?.trainer_id === user.id,
+  );
+
+  const getTrainerProfileShareUrl = async (): Promise<string> => {
+    if (!trainer) {
+      throw new Error('Trainer profile is not available.');
+    }
+
+    // Only the authenticated trainer sharing their own profile receives a
+    // referral URL. Visitors continue to share the ordinary profile URL.
+    if (isOwnTrainerProfile) {
+      const referralLink = await ensureTrainerReferralLink(trainer.trainer_id);
+      return createTrainerReferralUrl(
+        trainer.trainer_id,
+        referralLink.token,
+      );
+    }
+
+    return createTrainerProfileUrl(trainer.trainer_id);
+  };
+
+  const shareTrainerProfile = async () => {
+    if (!trainer) return;
+
+    try {
+      const profileUrl = await getTrainerProfileShareUrl();
+
+      await Share.share({
+        title: `${fullName} on TRAINR`,
+        message: `Check out ${fullName}'s trainer profile on TRAINR: ${profileUrl}`,
+        url: profileUrl,
+      });
+    } catch (error) {
+      if (__DEV__) {
+        console.error('[TRAINR] Share profile failed:', error);
+      }
+
+      Alert.alert(
+        'Unable to prepare profile link',
+        isOwnTrainerProfile
+          ? 'TRAINR could not confirm your referral link. Please check your connection and try sharing again.'
+          : 'Something went wrong while sharing this trainer profile. Please try again.',
+      );
+    }
+  };
+
+  const copyTrainerProfileLink = async () => {
+    if (!trainer) return;
+
+    try {
+      const profileUrl = await getTrainerProfileShareUrl();
+      const copied = await Clipboard.setStringAsync(profileUrl);
+
+      if (!copied) {
+        throw new Error('Clipboard operation failed.');
+      }
+
+      Alert.alert(
+        'Link copied',
+        'The trainer profile link has been copied to your clipboard.',
+      );
+    } catch (error) {
+      if (__DEV__) {
+        console.error('[TRAINR] Copy profile link failed:', error);
+      }
+
+      Alert.alert(
+        isOwnTrainerProfile
+          ? 'Unable to prepare referral link'
+          : 'Unable to copy link',
+        isOwnTrainerProfile
+          ? 'TRAINR could not confirm your referral link. Please check your connection and try again.'
+          : 'We could not copy this trainer profile link. Please try again.',
+      );
+    }
+  };
+
   const isGymGoer = Boolean(user?.id && profile?.role === 'gym_goer');
+
+  useEffect(() => {
+    const gymGoerId = user?.id;
+    const trainerId = trainer?.trainer_id;
+    const referralToken = getSafeTrainerReferralToken(ref);
+
+    if (
+      !referralToken ||
+      !gymGoerId ||
+      !isGymGoer ||
+      !trainerId ||
+      trainerId === gymGoerId
+    ) {
+      return;
+    }
+
+    // Capture validated values before entering the async callback.
+    const attemptKey = `${gymGoerId}:${trainerId}:${referralToken}`;
+
+    if (attemptedReferralVisits.current.has(attemptKey)) {
+      return;
+    }
+
+    attemptedReferralVisits.current.add(attemptKey);
+
+    async function captureReferralVisit() {
+      try {
+        const visitSessionId =
+          await getOrCreateReferralVisitSessionId(gymGoerId as string);
+
+        const resolvedTrainerId = await resolveTrainerReferralVisit(
+          referralToken as string,
+          visitSessionId,
+          trainerId as string,
+        );
+
+        if (resolvedTrainerId === trainerId) {
+          console.info('[Trainer Referral] Visit recorded successfully.');
+        }
+      } catch (error) {
+        attemptedReferralVisits.current.delete(attemptKey);
+
+        console.error(
+          '[Trainer Referral] Unable to record referral visit:',
+          error,
+        );
+      }
+    }
+
+    void captureReferralVisit();
+  }, [ref, user?.id, isGymGoer, trainer?.trainer_id]);
+
   const trainerRelationship = relationshipsQuery.data?.find(
     (relationship) =>
       relationship.gym_goer_id === user?.id &&
@@ -492,35 +641,50 @@ const formatRate = (item: PublishedTrainer) => {
         backgroundColor: colors.background.primary,
       }}
     >
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.md,
+          gap: spacing.md,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={goBack}
+          hitSlop={8}
+          style={{
+            width: 42,
+            height: 42,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: colors.border.default,
+          }}
+        >
+          <ArrowLeft size={20} color={colors.text.primary} />
+        </Pressable>
+
+        <AppText variant="h2" color={colors.text.primary}>
+          Trainer Profile
+        </AppText>
+      </View>
+
+      {/* Content */}
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
           paddingHorizontal: spacing.lg,
-          paddingTop: spacing.sm,
+          paddingTop: spacing.lg,
           paddingBottom: spacing.xxxl,
           gap: spacing.lg,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back to Discover"
-          onPress={goBack}
-          hitSlop={8}
-          style={{
-            alignSelf: 'flex-start',
-            minHeight: 44,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.sm,
-          }}
-        >
-          <ArrowLeft size={18} color={colors.text.primary} />
-
-          <AppText variant="button" color={colors.text.primary}>
-            Discover
-          </AppText>
-        </Pressable>
 
         {isLoading ? (
           <View
@@ -762,15 +926,44 @@ const formatRate = (item: PublishedTrainer) => {
                 </AppText>
               </View>
 
-              <Button
-                fullWidth
-                size="large"
-                variant="primary"
-                rightIcon={<ArrowRight size={18} color="#FFFFFF" />}
-                onPress={bookSession}
+              {isGymGoer && (
+                <Button
+                  fullWidth
+                  size="large"
+                  variant="primary"
+                  rightIcon={<ArrowRight size={18} color="#FFFFFF" />}
+                  onPress={bookSession}
+                >
+                  Book a session
+                </Button>
+              )}
+
+              <View
+                style={{
+                  width: '100%',
+                  gap: spacing.sm,
+                }}
               >
-                Book a session
-              </Button>
+                <Button
+                  fullWidth
+                  size="large"
+                  variant="outline"
+                  leftIcon={<Share2 size={18} color={colors.text.primary} />}
+                  onPress={shareTrainerProfile}
+                >
+                  Share profile
+                </Button>
+
+                <Button
+                  fullWidth
+                  size="large"
+                  variant="outline"
+                  leftIcon={<Copy size={18} color={colors.text.primary} />}
+                  onPress={copyTrainerProfileLink}
+                >
+                  Copy profile link
+                </Button>
+              </View>
 
               {isGymGoer ? (
                 <View
@@ -1019,16 +1212,18 @@ const formatRate = (item: PublishedTrainer) => {
             {/* Reviews */}
             {renderReviews()}
 
-            {/* Final booking action */}
-            <Button
-              fullWidth
-              size="large"
-              variant="primary"
-              rightIcon={<ArrowRight size={18} color="#FFFFFF" />}
-              onPress={bookSession}
-            >
-              Book a session
-            </Button>
+            {/* Final booking action — gym-goers only */}
+            {isGymGoer && (
+              <Button
+                fullWidth
+                size="large"
+                variant="primary"
+                rightIcon={<ArrowRight size={18} color="#FFFFFF" />}
+                onPress={bookSession}
+              >
+                Book a session
+              </Button>
+            )}
           </>
         )}
       </ScrollView>

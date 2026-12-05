@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -13,6 +13,10 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { supabase } from '@/lib/supabase';
+import {
+  getSafeTrainerProfileReturnPath,
+  getSafeTrainerReferralToken,
+} from '@/services/trainer-profile-sharing';
 import { useTrainrTheme } from '@/theme';
 
 type FormErrors = {
@@ -25,6 +29,10 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInScreen() {
   const { colors, spacing } = useTrainrTheme();
+  const { returnTo, ref } = useLocalSearchParams<{
+    returnTo?: string | string[];
+    ref?: string | string[];
+  }>();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -118,7 +126,18 @@ export default function SignInScreen() {
         email: data.user.email,
       });
 
-      router.replace('/(tabs)');
+      const safeReturnTo = getSafeTrainerProfileReturnPath(returnTo);
+      const referralToken = getSafeTrainerReferralToken(ref);
+
+      if (safeReturnTo) {
+        const destination = referralToken
+          ? `${safeReturnTo}?ref=${encodeURIComponent(referralToken)}`
+          : safeReturnTo;
+
+        router.replace(destination as Href);
+      } else {
+        router.replace('/(tabs)');
+      }
     } catch (error: unknown) {
       console.error('[TRAINR AUTH] Unexpected error:', error);
 

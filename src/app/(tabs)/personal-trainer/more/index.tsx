@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/AppText';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTrainrTheme } from '@/theme';
+import { discoverPublishedTrainers } from '@/services/trainer-discovery';
 
 export default function TrainerProfileScreen() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function TrainerProfileScreen() {
   const { user, signOut } = useAuth();
 
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isOpeningPublicProfile, setIsOpeningPublicProfile] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fullName =
@@ -85,6 +87,40 @@ export default function TrainerProfileScreen() {
       route: '/(tabs)/personal-trainer/more/session-rates',
     },
   ] as const;
+
+  async function handleViewPublicProfile() {
+    if (!user?.id || isOpeningPublicProfile) return;
+
+    setIsOpeningPublicProfile(true);
+
+    try {
+      const trainers = await discoverPublishedTrainers();
+      const ownTrainer = trainers.find(
+        (trainer) => trainer.trainer_id === user.id,
+      );
+
+      if (!ownTrainer) {
+        Alert.alert(
+          'Profile not published',
+          'Your public trainer profile is not currently available. Complete your professional profile and publish it before sharing your link.',
+        );
+        return;
+      }
+
+      router.push({
+        pathname: '/(tabs)/trainer-profile/[id]',
+        params: { id: ownTrainer.trainer_id },
+      } as never);
+    } catch (error) {
+      console.error('[Trainer Profile] Unable to open public profile:', error);
+      Alert.alert(
+        'Unable to open profile',
+        'We could not load your public trainer profile. Please try again.',
+      );
+    } finally {
+      setIsOpeningPublicProfile(false);
+    }
+  }
 
   async function handleSignOut() {
     if (isSigningOut) return;
@@ -182,6 +218,37 @@ export default function TrainerProfileScreen() {
             </AppText>
           </View>
         </View>
+
+        {/* View Public Profile */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View public trainer profile"
+          accessibilityState={{
+            disabled: isOpeningPublicProfile,
+            busy: isOpeningPublicProfile,
+          }}
+          disabled={isOpeningPublicProfile}
+          onPress={handleViewPublicProfile}
+          style={({ pressed }) => ({
+            minHeight: 58,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: spacing.lg,
+            gap: spacing.sm,
+            borderRadius: 14,
+            backgroundColor: colors.brand.red,
+            opacity: pressed || isOpeningPublicProfile ? 0.75 : 1,
+          })}
+        >
+          {isOpeningPublicProfile ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <AppText variant="buttonLarge" color="#FFFFFF">
+              View Public Profile
+            </AppText>
+          )}
+        </Pressable>
 
         {/* Professional Details */}
         <View style={{ gap: spacing.md }}>

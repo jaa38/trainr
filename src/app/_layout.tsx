@@ -7,6 +7,7 @@ import {
   useRootNavigationState,
   useRouter,
   useSegments,
+  useGlobalSearchParams,
   type Href,
 } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -37,6 +38,10 @@ import {
 import { markNotificationAsReadByOutboxId } from '@/services/notifications/notification-history';
 import { resolveNotificationRoute } from '@/services/notifications/notification-navigation';
 import { TrainrThemeProvider } from '@/theme';
+import {
+  getSafeTrainerProfileReturnPath,
+  getSafeTrainerReferralToken,
+} from '@/services/trainer-profile-sharing';
 
 import { QueryProvider } from '@/providers/QueryProvider';
 
@@ -51,6 +56,11 @@ function AuthenticatedNavigation() {
 
   const router = useRouter();
   const segments = useSegments();
+  const globalParams = useGlobalSearchParams<{
+    id?: string;
+    ref?: string | string[];
+    returnTo?: string | string[];
+  }>();
   const navigationState = useRootNavigationState();
   const { lastNotificationResponse, clearLastNotificationResponse } = useNotifications();
   const handledNotificationRef = useRef<string | null>(null);
@@ -95,7 +105,28 @@ function AuthenticatedNavigation() {
 
     if (!session) {
       if (isTabsScreen || isOnboardingScreen) {
-        router.replace('/(auth)/sign-in');
+        const returnTo =
+          firstSegment === '(tabs)' &&
+          secondSegment === 'trainer-profile' &&
+          globalParams.id
+            ? getSafeTrainerProfileReturnPath(
+                `/(tabs)/trainer-profile/${globalParams.id}`,
+              )
+            : null;
+
+        if (returnTo) {
+          const referralToken = getSafeTrainerReferralToken(globalParams.ref);
+
+          router.replace({
+            pathname: '/(auth)/sign-in',
+            params: {
+              returnTo,
+              ...(referralToken ? { ref: referralToken } : {}),
+            },
+          });
+        } else {
+          router.replace('/(auth)/sign-in');
+        }
       }
       return;
     }
@@ -164,7 +195,20 @@ function AuthenticatedNavigation() {
     }
 
     if (isWelcomeScreen || isAuthScreen || isOnboardingScreen || !isTabsScreen) {
-      router.replace(homeRoute);
+      const safeReturnTo = isAuthScreen
+        ? getSafeTrainerProfileReturnPath(globalParams.returnTo)
+        : null;
+      const referralToken = isAuthScreen
+        ? getSafeTrainerReferralToken(globalParams.ref)
+        : null;
+
+      const destination = safeReturnTo
+        ? referralToken
+          ? `${safeReturnTo}?ref=${encodeURIComponent(referralToken)}`
+          : safeReturnTo
+        : homeRoute;
+
+      router.replace(destination as Href);
       return;
     }
 
@@ -179,6 +223,8 @@ function AuthenticatedNavigation() {
     profileError,
     router,
     segments,
+    globalParams.returnTo,
+    globalParams.ref,
     session,
   ]);
 
