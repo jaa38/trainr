@@ -14,6 +14,7 @@ import {
   createExercise,
   deleteExercise,
   getExercises,
+  getTrainerSharedExerciseIds,
   getExerciseShareRecipients,
   getExerciseShares,
   revokeExerciseShare,
@@ -59,6 +60,7 @@ export default function ExerciseLibraryScreen() {
   const insets = useSafeAreaInsets();
 
   const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [sharedExerciseIds, setSharedExerciseIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<ExerciseFilter>('All');
 
@@ -100,9 +102,13 @@ export default function ExerciseLibraryScreen() {
     const fetchExercises = async () => {
       try {
         const result = await getExercises();
+        const sharedIds = isTrainer
+          ? await getTrainerSharedExerciseIds()
+          : [];
 
         if (isActive) {
           setExercises(result);
+          setSharedExerciseIds(sharedIds);
           setErrorMessage(null);
         }
       } catch (error) {
@@ -125,7 +131,7 @@ export default function ExerciseLibraryScreen() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [isTrainer]);
 
   // Manual retry after an error.
   const handleRetry = useCallback(async () => {
@@ -134,7 +140,12 @@ export default function ExerciseLibraryScreen() {
 
     try {
       const result = await getExercises();
+      const sharedIds = isTrainer
+        ? await getTrainerSharedExerciseIds()
+        : [];
+
       setExercises(result);
+      setSharedExerciseIds(sharedIds);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Unable to load your exercise library.',
@@ -142,7 +153,7 @@ export default function ExerciseLibraryScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isTrainer]);
 
   // ---------------------------------------------------------------------------
   // Exercise filtering
@@ -154,9 +165,14 @@ export default function ExerciseLibraryScreen() {
     const results = exercises.filter((exercise) => {
       const isOwned = exercise.created_by === user?.id;
 
+      const isShared = isTrainer
+        ? exercise.created_by === null ||
+          sharedExerciseIds.includes(exercise.id)
+        : !isOwned;
+
       const matchesFilter =
         activeFilter === 'All' ||
-        (activeFilter === 'Shared' && !isOwned) ||
+        (activeFilter === 'Shared' && isShared) ||
         (activeFilter === 'My Exercises' && isOwned);
 
       const searchableContent = [
@@ -174,11 +190,16 @@ export default function ExerciseLibraryScreen() {
     });
 
     return results;
-  }, [exercises, search, activeFilter, user?.id]);
+  }, [exercises, search, activeFilter, user?.id, isTrainer, sharedExerciseIds]);
 
-  const sharedCount = exercises.filter(
-    (exercise) => exercise.created_by !== user?.id,
-  ).length;
+  const sharedCount = exercises.filter((exercise) => {
+    const isOwned = exercise.created_by === user?.id;
+
+    return isTrainer
+      ? exercise.created_by === null ||
+          sharedExerciseIds.includes(exercise.id)
+      : !isOwned;
+  }).length;
 
   const personalCount = exercises.filter(
     (exercise) => exercise.created_by === user?.id,
@@ -375,6 +396,7 @@ export default function ExerciseLibraryScreen() {
       }
 
       await refreshExerciseShares(sharingExercise.id);
+      setSharedExerciseIds(await getTrainerSharedExerciseIds());
       setSelectedGymGoerIds([]);
     } catch (error) {
       setShareError(
@@ -386,6 +408,7 @@ export default function ExerciseLibraryScreen() {
       // Refresh history even if one of several share operations failed.
       try {
         await refreshExerciseShares(sharingExercise.id);
+        setSharedExerciseIds(await getTrainerSharedExerciseIds());
       } catch {
         // Preserve the original sharing error.
       }
@@ -407,6 +430,7 @@ export default function ExerciseLibraryScreen() {
       );
 
       await refreshExerciseShares(sharingExercise.id);
+      setSharedExerciseIds(await getTrainerSharedExerciseIds());
     } catch (error) {
       setShareError(
         error instanceof Error

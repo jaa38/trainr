@@ -107,6 +107,26 @@ export async function getExercises(): Promise<Exercise[]> {
 }
 
 /**
+ * Retrieves IDs of trainer-owned exercises actively shared
+ * with at least one Gym-Goer with an active relationship.
+ */
+export async function getTrainerSharedExerciseIds(): Promise<string[]> {
+  await getAuthenticatedUserId();
+
+  const { data, error } = await supabase.rpc(
+    'get_trainer_shared_exercise_ids',
+  );
+
+  if (error) {
+    handleExerciseError('load shared exercise IDs', error);
+  }
+
+  return ((data ?? []) as { exercise_id: string }[]).map(
+    (item) => item.exercise_id,
+  );
+}
+
+/**
  * Creates a private exercise through the authenticated user's
  * role-authorised database RPC.
  */
