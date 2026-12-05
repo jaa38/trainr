@@ -55,6 +55,12 @@ export default function GymGoerProfileScreen() {
   // Personal fitness management
   const fitnessSections = [
     {
+      title: 'Exercise Library',
+      description:
+        'Explore global exercises and movements shared by your personal trainer.',
+      route: '/(tabs)/shared/exercise-library',
+    },
+    {
       title: 'Personal Workouts',
       description:
         'Create your own workouts, record exercises and track your training progress.',

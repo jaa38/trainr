@@ -7,6 +7,7 @@ export default function TabsLayout() {
       <Stack.Screen name="gym-goer" />
       <Stack.Screen name="progress-photos" />
       <Stack.Screen name="personal-trainer" />
+      <Stack.Screen name="shared" />
       <Stack.Screen name="notification-settings" />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="chat" />

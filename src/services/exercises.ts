@@ -88,10 +88,10 @@ function handleExerciseError(
 }
 
 /**
- * Retrieves exercises visible to the signed-in trainer.
+ * Retrieves exercises visible to the authenticated user.
  *
- * Supabase RLS determines whether shared and privately created
- * exercises are accessible.
+ * Supabase RLS determines access to global, personally created,
+ * and actively shared exercises.
  */
 export async function getExercises(): Promise<Exercise[]> {
   const { data, error } = await supabase
@@ -107,7 +107,8 @@ export async function getExercises(): Promise<Exercise[]> {
 }
 
 /**
- * Creates a private exercise through the trainer-authorised RPC.
+ * Creates a private exercise through the authenticated user's
+ * role-authorised database RPC.
  */
 export async function createExercise(
   input: ExerciseInput,
@@ -217,4 +218,145 @@ export async function deleteExercise(
   if (error) {
     handleExerciseError('delete exercise', error);
   }
+}
+
+/**
+ * Shares a trainer-owned exercise with a Gym-Goer who has
+ * an active trainer relationship.
+ *
+ * The database RPC validates the trainer role, exercise ownership,
+ * recipient role and active relationship.
+ */
+export async function shareExerciseWithGymGoer(
+  exerciseId: string,
+  gymGoerId: string,
+): Promise<void> {
+  if (!exerciseId?.trim()) {
+    throw new Error('An exercise ID is required.');
+  }
+
+  if (!gymGoerId?.trim()) {
+    throw new Error('A Gym-Goer ID is required.');
+  }
+
+  await getAuthenticatedUserId();
+
+  const { error } = await supabase.rpc(
+    'share_exercise_with_gym_goer',
+    {
+      p_exercise_id: exerciseId,
+      p_gym_goer_id: gymGoerId,
+    },
+  );
+
+  if (error) {
+    handleExerciseError('share exercise', error);
+  }
+}
+
+/**
+ * Revokes a trainer's active exercise share with a Gym-Goer.
+ *
+ * This does not delete the original exercise.
+ */
+export async function revokeExerciseShare(
+  exerciseId: string,
+  gymGoerId: string,
+): Promise<void> {
+  if (!exerciseId?.trim()) {
+    throw new Error('An exercise ID is required.');
+  }
+
+  if (!gymGoerId?.trim()) {
+    throw new Error('A Gym-Goer ID is required.');
+  }
+
+  await getAuthenticatedUserId();
+
+  const { error } = await supabase.rpc(
+    'revoke_exercise_share',
+    {
+      p_exercise_id: exerciseId,
+      p_gym_goer_id: gymGoerId,
+    },
+  );
+
+  if (error) {
+    handleExerciseError('revoke exercise share', error);
+  }
+}
+
+/**
+ * A Gym-Goer who has an active relationship with the trainer.
+ */
+export type ExerciseShareRecipient = {
+  relationship_id: string;
+  gym_goer_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  avatar_url: string | null;
+};
+
+/**
+ * An active or previously revoked exercise share.
+ */
+export type ExerciseShare = {
+  share_id: string;
+  exercise_id: string;
+  gym_goer_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  avatar_url: string | null;
+  shared_at: string;
+  revoked_at: string | null;
+};
+
+/**
+ * Retrieves Gym-Goers with an active relationship
+ * with the authenticated trainer.
+ */
+export async function getExerciseShareRecipients(): Promise<
+  ExerciseShareRecipient[]
+> {
+  await getAuthenticatedUserId();
+
+  const { data, error } = await supabase.rpc(
+    'get_exercise_share_recipients',
+  );
+
+  if (error) {
+    handleExerciseError(
+      'load exercise-sharing recipients',
+      error,
+    );
+  }
+
+  return (data ?? []) as ExerciseShareRecipient[];
+}
+
+/**
+ * Retrieves active and revoked sharing records for
+ * an exercise owned by the authenticated trainer.
+ */
+export async function getExerciseShares(
+  exerciseId: string,
+): Promise<ExerciseShare[]> {
+  if (!exerciseId?.trim()) {
+    throw new Error('An exercise ID is required.');
+  }
+
+  await getAuthenticatedUserId();
+
+  const { data, error } = await supabase.rpc(
+    'get_exercise_shares',
+    {
+      p_exercise_id: exerciseId,
+    },
+  );
+
+  if (error) {
+    handleExerciseError('load exercise shares', error);
+  }
+
+  return (data ?? []) as ExerciseShare[];
 }

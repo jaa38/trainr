@@ -38,7 +38,7 @@ export default function TrainerProfileScreen() {
       title: 'Exercise Library',
       description:
         'Build and manage your exercise collection. Organise movements by muscle group, equipment and category.',
-      route: '/(tabs)/personal-trainer/more/exercise-library',
+      route: '/(tabs)/shared/exercise-library',
     },
     {
       title: 'Workout Plans',

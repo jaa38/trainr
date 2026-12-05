@@ -14,9 +14,15 @@ import {
   createExercise,
   deleteExercise,
   getExercises,
+  getExerciseShareRecipients,
+  getExerciseShares,
+  revokeExerciseShare,
+  shareExerciseWithGymGoer,
   updateExercise,
   type Exercise,
   type ExerciseInput,
+  type ExerciseShare,
+  type ExerciseShareRecipient,
 } from '@/services/exercises';
 import { useTrainrTheme } from '@/theme';
 
@@ -67,6 +73,16 @@ export default function ExerciseLibraryScreen() {
   const [form, setForm] = useState<ExerciseForm>(emptyForm);
 
   const [exerciseToDelete, setExerciseToDelete] = useState<Exercise | null>(null);
+
+  const [sharingExercise, setSharingExercise] = useState<Exercise | null>(null);
+  const [shareRecipients, setShareRecipients] = useState<ExerciseShareRecipient[]>([]);
+  const [exerciseShares, setExerciseShares] = useState<ExerciseShare[]>([]);
+  const [selectedGymGoerIds, setSelectedGymGoerIds] = useState<string[]>([]);
+  const [shareSheetVisible, setShareSheetVisible] = useState(false);
+  const [isLoadingShareData, setIsLoadingShareData] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [revokingShareId, setRevokingShareId] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
 
   const hasActiveFilters = search.trim().length > 0 || activeFilter !== 'All';
 
@@ -284,6 +300,128 @@ export default function ExerciseLibraryScreen() {
     } finally {
       setIsDeleting(false);
     }
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // Exercise sharing
+  // ---------------------------------------------------------------------------
+
+  const activeShareIds = useMemo(
+    () =>
+      new Set(
+        exerciseShares
+          .filter((share) => !share.revoked_at)
+          .map((share) => share.gym_goer_id),
+      ),
+    [exerciseShares],
+  );
+
+  async function refreshExerciseShares(exerciseId: string) {
+    const result = await getExerciseShares(exerciseId);
+    setExerciseShares(result);
+  }
+
+  async function openShareSheet(exercise: Exercise) {
+    setSharingExercise(exercise);
+    setShareSheetVisible(true);
+    setShareError(null);
+    setSelectedGymGoerIds([]);
+    setIsLoadingShareData(true);
+
+    try {
+      const [recipients, shares] = await Promise.all([
+        getExerciseShareRecipients(),
+        getExerciseShares(exercise.id),
+      ]);
+
+      setShareRecipients(recipients);
+      setExerciseShares(shares);
+    } catch (error) {
+      setShareError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to load exercise-sharing information.',
+      );
+    } finally {
+      setIsLoadingShareData(false);
+    }
+  }
+
+  function toggleGymGoerSelection(gymGoerId: string) {
+    setSelectedGymGoerIds((current) =>
+      current.includes(gymGoerId)
+        ? current.filter((id) => id !== gymGoerId)
+        : [...current, gymGoerId],
+    );
+  }
+
+  async function handleShareExercise() {
+    if (!sharingExercise || selectedGymGoerIds.length === 0 || isSharing) {
+      return;
+    }
+
+    setIsSharing(true);
+    setShareError(null);
+
+    try {
+      for (const gymGoerId of selectedGymGoerIds) {
+        await shareExerciseWithGymGoer(sharingExercise.id, gymGoerId);
+      }
+
+      await refreshExerciseShares(sharingExercise.id);
+      setSelectedGymGoerIds([]);
+    } catch (error) {
+      setShareError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to share this exercise. Please try again.',
+      );
+
+      // Refresh history even if one of several share operations failed.
+      try {
+        await refreshExerciseShares(sharingExercise.id);
+      } catch {
+        // Preserve the original sharing error.
+      }
+    } finally {
+      setIsSharing(false);
+    }
+  }
+
+  async function handleRevokeExerciseShare(share: ExerciseShare) {
+    if (!sharingExercise || revokingShareId) return;
+
+    setRevokingShareId(share.share_id);
+    setShareError(null);
+
+    try {
+      await revokeExerciseShare(
+        sharingExercise.id,
+        share.gym_goer_id,
+      );
+
+      await refreshExerciseShares(sharingExercise.id);
+    } catch (error) {
+      setShareError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to revoke this exercise share.',
+      );
+    } finally {
+      setRevokingShareId(null);
+    }
+  }
+
+  function getGymGoerName(
+    person: { first_name: string | null; last_name: string | null },
+  ) {
+    const name = [person.first_name, person.last_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    return name || 'TRAINR member';
   }
 
   // ---------------------------------------------------------------------------
@@ -727,7 +865,7 @@ export default function ExerciseLibraryScreen() {
                       />
 
                       <AppText variant="caption" color={colors.text.secondary}>
-                        Swipe left to manage this exercise
+                        Swipe left to share or manage this exercise
                       </AppText>
                     </View>
                   ) : null}
@@ -760,6 +898,34 @@ export default function ExerciseLibraryScreen() {
                         backgroundColor: colors.background.secondary,
                       }}
                     >
+                      {/* Share Action */}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Share ${exercise.name}`}
+                        onPress={() => {
+                          swipeableMethods.close();
+                          void openShareSheet(exercise);
+                        }}
+                        style={{
+                          width: 104,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: colors.brand.red,
+                          borderRightWidth: 1,
+                          borderRightColor: 'rgba(255,255,255,0.2)',
+                          gap: spacing.sm,
+                        }}
+                      >
+                        <MaterialCommunityIcons
+                          name="share-variant-outline"
+                          size={30}
+                          color="#FFFFFF"
+                        />
+                        <AppText variant="button" color="#FFFFFF">
+                          Share
+                        </AppText>
+                      </Pressable>
+
                       {/* Edit Action */}
                       <Pressable
                         accessibilityRole="button"
@@ -1007,6 +1173,269 @@ export default function ExerciseLibraryScreen() {
           ? It will be removed from your exercise library.
         </AppText>
       </BottomSheet>
+
+      {/* Share Exercise Bottom Sheet */}
+      <BottomSheet
+        visible={shareSheetVisible}
+        onClose={() => {
+          if (!isLoadingShareData && !isSharing && !revokingShareId) {
+            setShareSheetVisible(false);
+            setSharingExercise(null);
+            setSelectedGymGoerIds([]);
+            setShareError(null);
+          }
+        }}
+        title="SHARE EXERCISE"
+        subtitle={
+          sharingExercise
+            ? `Give your connected Gym-Goers access to ${sharingExercise.name}.`
+            : 'Share this exercise with your connected Gym-Goers.'
+        }
+        footer={
+          <View style={{ flexDirection: 'row', gap: spacing.md }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="outline"
+                fullWidth
+                disabled={isLoadingShareData || isSharing || Boolean(revokingShareId)}
+                onPress={() => {
+                  setShareSheetVisible(false);
+                  setSharingExercise(null);
+                  setSelectedGymGoerIds([]);
+                  setShareError(null);
+                }}
+              >
+                Close
+              </Button>
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="primary"
+                fullWidth
+                loading={isSharing}
+                disabled={
+                  selectedGymGoerIds.length === 0 ||
+                  isLoadingShareData ||
+                  isSharing ||
+                  Boolean(revokingShareId)
+                }
+                onPress={handleShareExercise}
+              >
+                {`Share${selectedGymGoerIds.length ? ` (${selectedGymGoerIds.length})` : ''}`}
+              </Button>
+            </View>
+          </View>
+        }
+      >
+        {isLoadingShareData ? (
+          <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+            <AppText variant="body" color={colors.text.secondary}>
+              Loading your connected Gym-Goers...
+            </AppText>
+          </View>
+        ) : (
+          <View style={{ gap: spacing.xl }}>
+            <View style={{ gap: spacing.md }}>
+              <View style={{ gap: spacing.xs }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  CONNECTED GYM-GOERS
+                </AppText>
+                <AppText variant="caption" color={colors.text.secondary}>
+                  Select who should have access to this exercise.
+                </AppText>
+              </View>
+
+              {shareRecipients.length === 0 ? (
+                <View
+                  style={{
+                    padding: spacing.lg,
+                    borderRadius: 16,
+                    backgroundColor: colors.background.secondary,
+                    alignItems: 'center',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <MaterialCommunityIcons
+                    name="account-group-outline"
+                    size={30}
+                    color={colors.text.tertiary}
+                  />
+                  <AppText
+                    variant="bodySmall"
+                    color={colors.text.secondary}
+                    style={{ textAlign: 'center' }}
+                  >
+                    You don't have any connected Gym-Goers yet. Once a Gym-Goer
+                    accepts your trainer request, you can share exercises with them.
+                  </AppText>
+                </View>
+              ) : (
+                <View style={{ gap: spacing.sm }}>
+                  {shareRecipients.map((recipient) => {
+                    const alreadyShared = activeShareIds.has(recipient.gym_goer_id);
+                    const selected = selectedGymGoerIds.includes(recipient.gym_goer_id);
+
+                    return (
+                      <Pressable
+                        key={recipient.gym_goer_id}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{
+                          checked: alreadyShared || selected,
+                          disabled: alreadyShared,
+                        }}
+                        disabled={alreadyShared || isSharing}
+                        onPress={() => toggleGymGoerSelection(recipient.gym_goer_id)}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          padding: spacing.md,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor:
+                            selected || alreadyShared
+                              ? colors.brand.red
+                              : colors.border.default,
+                          backgroundColor: colors.background.secondary,
+                          gap: spacing.md,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 20,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: colors.background.secondary,
+                          }}
+                        >
+                          <MaterialCommunityIcons
+                            name="account-outline"
+                            size={22}
+                            color={colors.text.secondary}
+                          />
+                        </View>
+
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <AppText variant="body" color={colors.text.primary}>
+                            {getGymGoerName(recipient)}
+                          </AppText>
+                          <AppText variant="caption" color={colors.text.secondary}>
+                            {alreadyShared ? 'Already has access' : 'Connected Gym-Goer'}
+                          </AppText>
+                        </View>
+
+                        <MaterialCommunityIcons
+                          name={
+                            alreadyShared || selected
+                              ? 'check-circle'
+                              : 'checkbox-blank-circle-outline'
+                          }
+                          size={23}
+                          color={
+                            alreadyShared || selected
+                              ? colors.brand.red
+                              : colors.text.tertiary
+                          }
+                        />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+
+            <View style={{ gap: spacing.md }}>
+              <View style={{ gap: spacing.xs }}>
+                <AppText variant="h3" color={colors.text.primary}>
+                  SHARE HISTORY
+                </AppText>
+                <AppText variant="caption" color={colors.text.secondary}>
+                  Review and manage existing access to this exercise.
+                </AppText>
+              </View>
+
+              {exerciseShares.length === 0 ? (
+                <AppText variant="bodySmall" color={colors.text.tertiary}>
+                  This exercise hasn't been shared yet.
+                </AppText>
+              ) : (
+                <View style={{ gap: spacing.sm }}>
+                  {exerciseShares.map((share) => {
+                    const revoked = Boolean(share.revoked_at);
+
+                    return (
+                      <View
+                        key={share.share_id}
+                        style={{
+                          padding: spacing.md,
+                          borderRadius: 12,
+                          backgroundColor: colors.background.secondary,
+                          gap: spacing.sm,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: spacing.md,
+                          }}
+                        >
+                          <MaterialCommunityIcons
+                            name="account-circle-outline"
+                            size={34}
+                            color={colors.text.secondary}
+                          />
+
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <AppText variant="body" color={colors.text.primary}>
+                              {getGymGoerName(share)}
+                            </AppText>
+                            <AppText variant="caption" color={colors.text.tertiary}>
+                              Shared {new Date(share.shared_at).toLocaleDateString()}
+                            </AppText>
+                          </View>
+
+                          <AppText
+                            variant="caption"
+                            color={colors.text.secondary}
+                          >
+                            {revoked ? 'Revoked' : 'Active'}
+                          </AppText>
+                        </View>
+
+                        {!revoked ? (
+                          <Button
+                            variant="outline"
+                            fullWidth
+                            disabled={Boolean(revokingShareId) || isSharing}
+                            loading={revokingShareId === share.share_id}
+                            onPress={() => void handleRevokeExerciseShare(share)}
+                          >
+                            Revoke access
+                          </Button>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
+        {shareError ? (
+          <AppText
+            variant="bodySmall"
+            color={colors.error}
+            accessibilityRole="alert"
+          >
+            {shareError}
+          </AppText>
+        ) : null}
+      </BottomSheet>
+
     </SafeAreaView>
   );
 }
