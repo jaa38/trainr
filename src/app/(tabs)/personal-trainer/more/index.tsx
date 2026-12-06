@@ -428,6 +428,34 @@ export default function TrainerProfileScreen() {
 
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Open fitness integrations"
+            onPress={() => router.push('/(tabs)/shared/fitness-integrations')}
+            style={({ pressed }) => ({
+              minHeight: 76,
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: spacing.lg,
+              gap: spacing.md,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.border.default,
+              backgroundColor: colors.background.secondary,
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <View style={{ flex: 1, gap: spacing.xs }}>
+              <AppText variant="h3" color={colors.text.primary}>
+                Fitness Integrations
+              </AppText>
+              <AppText variant="bodySmall" color={colors.text.secondary}>
+                Connect Apple Health and manage your synchronised fitness data.
+              </AppText>
+            </View>
+            <ArrowRight size={20} color={colors.text.secondary} />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Manage notification settings"
             onPress={() => router.push('/(tabs)/notification-settings')}
             style={({ pressed }) => ({

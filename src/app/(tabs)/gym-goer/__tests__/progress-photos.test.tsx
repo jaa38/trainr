@@ -494,4 +494,70 @@ describe('Gym-Goer Progress Photos Screen', () => {
 
     alertSpy.mockRestore();
   });
+
+  it('keeps the selected photo available when deletion fails', async () => {
+    const mutateAsync = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new Error(
+          'Your photo is marked for deletion, but its file could not be removed. Please retry deletion.',
+        ),
+      );
+
+    mockedUseProgressPhotos.mockReturnValue(
+      createHookResult({
+        galleryQuery: {
+          data: [photo],
+          isLoading: false,
+          isError: false,
+          error: null,
+          refetch: jest.fn(),
+        },
+        deleteMutation: {
+          mutateAsync,
+          isPending: false,
+        },
+      }) as never,
+    );
+
+    const alertSpy = jest.spyOn(Alert, 'alert');
+
+    const { getByRole } = await renderScreen();
+
+    await fireEvent.press(
+      getByRole('button', {
+        name: 'Progress photo from November 20, 2026',
+      }),
+    );
+
+    await fireEvent.press(
+      getByRole('button', { name: 'Delete Photo' }),
+    );
+
+    const confirmationButtons = alertSpy.mock.calls[0][2] as Array<{
+      text: string;
+      onPress?: () => void;
+    }>;
+
+    const deleteButton = confirmationButtons.find(
+      (button) => button.text === 'Delete photo',
+    );
+
+    await act(async () => {
+      await deleteButton?.onPress?.();
+    });
+
+    expect(mutateAsync).toHaveBeenCalledWith('photo-1');
+
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      'Unable to delete photo',
+      expect.stringContaining('Please retry deletion.'),
+    );
+
+    expect(getByRole('button', { name: 'Delete Photo' })).toBeTruthy();
+
+    alertSpy.mockRestore();
+  });
+
+
 });

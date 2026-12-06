@@ -77,6 +77,12 @@ export default function GymGoerProfileScreen() {
       description: 'Track your weight changes and review previous measurements.',
       route: '/(tabs)/gym-goer-weight/history',
     },
+    {
+      title: 'Fitness Integrations',
+      description:
+        'Connect Apple Health and manage the fitness data synchronised with TRAINR.',
+      route: '/(tabs)/shared/fitness-integrations',
+    },
   ] as const;
 
   // TRAINR workspace

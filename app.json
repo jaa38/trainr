@@ -69,6 +69,13 @@
           "color": "#D71920",
           "defaultChannel": "trainr-default"
         }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "TRAINR uses your permission to read fitness and activity data from Apple Health so you can view your fitness progress in one place.",
+          "background": false
+        }
       ]
     ],
     "experiments": {

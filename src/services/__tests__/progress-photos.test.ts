@@ -419,6 +419,87 @@ describe('progress photos', () => {
       expect(mockedRpc).toHaveBeenCalledTimes(1);
     });
 
+
+    it('retries a pending deletion after Storage removal initially fails', async () => {
+      const storage = mockStorage({});
+
+      mockedRpc
+        .mockResolvedValueOnce({
+          data: mockPhoto.storage_path,
+          error: null,
+        } as never)
+        .mockResolvedValueOnce({
+          data: mockPhoto.storage_path,
+          error: null,
+        } as never)
+        .mockResolvedValueOnce({
+          data: true,
+          error: null,
+        } as never);
+
+      storage.remove
+        .mockResolvedValueOnce({
+          error: { message: 'Storage unavailable' },
+        })
+        .mockResolvedValueOnce({ error: null });
+
+      await expect(deleteProgressPhoto(mockPhoto.id)).rejects.toThrow(
+        'Your photo is marked for deletion, but its file could not be removed.',
+      );
+
+      expect(mockedRpc).toHaveBeenCalledTimes(1);
+
+      await expect(deleteProgressPhoto(mockPhoto.id)).resolves.toBeUndefined();
+
+      expect(mockedRpc).toHaveBeenNthCalledWith(
+        2,
+        'request_progress_photo_deletion',
+        { p_photo_id: mockPhoto.id },
+      );
+
+      expect(storage.remove).toHaveBeenCalledTimes(2);
+      expect(storage.remove).toHaveBeenNthCalledWith(
+        1,
+        [mockPhoto.storage_path],
+      );
+      expect(storage.remove).toHaveBeenNthCalledWith(
+        2,
+        [mockPhoto.storage_path],
+      );
+
+      expect(mockedRpc).toHaveBeenNthCalledWith(
+        3,
+        'finalize_progress_photo_deletion',
+        { p_photo_id: mockPhoto.id },
+      );
+    });
+
+    it('surfaces finalisation failure after Storage removal succeeds', async () => {
+      const storage = mockStorage({});
+
+      mockedRpc
+        .mockResolvedValueOnce({
+          data: mockPhoto.storage_path,
+          error: null,
+        } as never)
+        .mockResolvedValueOnce({
+          data: null,
+          error: { message: 'Database unavailable' },
+        } as never);
+
+      await expect(deleteProgressPhoto(mockPhoto.id)).rejects.toThrow(
+        'The photo file was removed, but its record could not be finalised.',
+      );
+
+      expect(storage.remove).toHaveBeenCalledWith([mockPhoto.storage_path]);
+
+      expect(mockedRpc).toHaveBeenNthCalledWith(
+        2,
+        'finalize_progress_photo_deletion',
+        { p_photo_id: mockPhoto.id },
+      );
+    });
+
     it('rejects an empty photo ID', async () => {
       await expect(deleteProgressPhoto('')).rejects.toThrow(
         'A valid progress photo is required.',
