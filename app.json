@@ -22,7 +22,15 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.jaa38.trainr",
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_WEIGHT"
+      ]
     },
     "web": {
       "output": "static",
@@ -59,6 +67,11 @@
         {
           "ios": {
             "enableSceneSupport": true
+          },
+          "android": {
+            "minSdkVersion": 26,
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36
           }
         }
       ],
@@ -70,6 +83,7 @@
           "defaultChannel": "trainr-default"
         }
       ],
+      "react-native-health-connect",
       [
         "@kingstinct/react-native-healthkit",
         {
