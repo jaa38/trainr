@@ -3,15 +3,15 @@ import * as SecureStore from 'expo-secure-store';
 
 import { supabase } from '@/lib/supabase';
 
-import { syncAppleHealth } from './apple-health-sync';
+import { getAppleHealthWorkouts } from './apple-health-workouts';
 
 import type {
-  AppleHealthSyncResult,
+  AppleHealthWorkoutSyncResult,
   FitnessIntegrationProvider,
   ImportedFitnessWorkout,
 } from '../types';
 
-import type { AppleHealthSyncOptions } from './apple-health-sync';
+import type { AppleHealthWorkoutQueryResult } from './apple-health-workouts';
 
 const LEGACY_ANCHOR_STORAGE_KEY_PREFIX = 'trainr.fitness-sync-anchor.v1';
 const WORKOUT_SYNC_STATE_STORAGE_KEY_PREFIX = 'trainr.fitness-sync-anchor.v2';
@@ -319,7 +319,7 @@ async function getConnectionStatusForUser(
 }
 
 async function persistWorkoutChanges(
-  result: AppleHealthSyncResult,
+  result: AppleHealthWorkoutQueryResult,
   anchorRecovered: boolean,
 ): Promise<void> {
   const updatedAt = new Date().toISOString();
@@ -329,7 +329,7 @@ async function persistWorkoutChanges(
   );
 
   const deletedProviderRecordIds = [
-    ...new Set(result.deletedWorkoutRecordIds),
+    ...new Set(result.deletedProviderRecordIds),
   ];
 
   const { error } = await supabase.rpc(PERSIST_RPC, {
@@ -532,12 +532,7 @@ export async function deleteImportedFitnessWorkouts(
  *
  * The anchor is never advanced when retrieval or database persistence fails.
  */
-export async function syncAndPersistAppleHealth(
-  options: Omit<
-    AppleHealthSyncOptions,
-    'workoutAnchor' | 'workoutStartDate'
-  >,
-): Promise<AppleHealthSyncResult> {
+export async function syncAndPersistAppleHealth(): Promise<AppleHealthWorkoutSyncResult> {
   const userId = await getAuthenticatedUserId();
 
   return withUserLock(userId, async () => {
@@ -553,13 +548,12 @@ export async function syncAndPersistAppleHealth(
     const workoutStartDate = new Date(syncState.windowStartDate);
 
     const runSync = (anchor: string | null) =>
-      syncAppleHealth({
-        ...options,
-        workoutStartDate,
-        ...(anchor ? { workoutAnchor: anchor } : {}),
+      getAppleHealthWorkouts({
+        startDate: workoutStartDate,
+        ...(anchor ? { anchor } : {}),
       });
 
-    let result: AppleHealthSyncResult;
+    let result: AppleHealthWorkoutQueryResult;
     let anchorRecovered = false;
 
     try {
@@ -619,7 +613,7 @@ export async function syncAndPersistAppleHealth(
     const nextState: StoredAppleHealthWorkoutSyncState = {
       version: 2,
       windowStartDate: syncState.windowStartDate,
-      anchor: result.nextWorkoutAnchor,
+      anchor: result.nextAnchor,
     };
 
     try {
@@ -633,6 +627,11 @@ export async function syncAndPersistAppleHealth(
       );
     }
 
-    return result;
+    return {
+      provider: 'apple_health',
+      importedCount: result.workouts.length,
+      deletedProviderRecordIds: result.deletedProviderRecordIds,
+      syncedAt: new Date().toISOString(),
+    };
   });
 }

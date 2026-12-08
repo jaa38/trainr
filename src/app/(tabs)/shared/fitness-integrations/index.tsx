@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
+import { ArrowLeft } from 'lucide-react-native';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -8,12 +9,11 @@ import {
   ScrollView,
   View,
 } from 'react-native';
-import { ArrowLeft } from 'lucide-react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Card } from '../../../../components/Card';
-import { Button } from '../../../../components/Button';
 import { AppText } from '../../../../components/AppText';
+import { Button } from '../../../../components/Button';
+import { Card } from '../../../../components/Card';
 import { Row, Stack } from '../../../../components/Layout';
 
 import { useTrainrTheme } from '../../../../theme/ThemeProvider';
@@ -29,13 +29,11 @@ import {
   getAppleHealthConnectionStatus,
   syncAndPersistAppleHealth,
 } from '../../../../services/fitness-integrations/apple/apple-health-persistence';
+import { getAppleHealthDailySteps } from '../../../../services/fitness-integrations/apple/apple-health-steps';
 import { persistImportedFitnessSteps } from '../../../../services/fitness-integrations/fitness-steps-persistence';
+import { orchestrateFitnessSync } from '../../../../services/fitness-integrations/fitness-sync-orchestrator';
 
-type ConnectionStatus =
-  | 'connected'
-  | 'disconnected'
-  | 'unavailable'
-  | 'error';
+type ConnectionStatus = 'connected' | 'disconnected' | 'unavailable' | 'error';
 
 type FitnessPlatform = 'apple_health' | 'health_connect' | 'unsupported';
 
@@ -54,68 +52,56 @@ function getFitnessPlatform(): FitnessPlatform {
 // Load Android-only Health Connect modules only when their handlers run.
 // This prevents the native HealthConnect TurboModule from being evaluated on iOS.
 async function getHealthConnectAvailability() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect');
   return service.getHealthConnectAvailability();
 }
 
 async function getGrantedHealthConnectPermissions() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-permissions'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-permissions');
   return service.getGrantedHealthConnectPermissions();
 }
 
 async function requestHealthConnectReadAccess() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-permissions'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-permissions');
   return service.requestHealthConnectReadAccess();
 }
 
-async function getHealthConnectDailySteps(query: {
-  startTime: string;
-  endTime: string;
-}) {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-steps'
-  );
+async function getHealthConnectDailySteps(query: { startTime: string; endTime: string }) {
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-steps');
   return service.getHealthConnectDailySteps(query);
 }
 
 async function connectHealthConnect() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-persistence'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-persistence');
   return service.connectHealthConnect();
 }
 
 async function deleteImportedHealthConnectWorkouts() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-persistence'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-persistence');
   return service.deleteImportedHealthConnectWorkouts();
 }
 
 async function disconnectHealthConnect() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-persistence'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-persistence');
   return service.disconnectHealthConnect();
 }
 
 async function getHealthConnectConnectionStatus() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-persistence'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-persistence');
   return service.getHealthConnectConnectionStatus();
 }
 
 async function syncAndPersistHealthConnect() {
-  const service = await import(
-    '../../../../services/fitness-integrations/google/health-connect-persistence'
-  );
+  const service =
+    await import('../../../../services/fitness-integrations/google/health-connect-persistence');
   return service.syncAndPersistHealthConnect();
 }
 
@@ -130,9 +116,7 @@ function toLocalISOString(date: Date): string {
   const hours = String(Math.floor(absoluteOffset / 60)).padStart(2, '0');
   const minutes = String(absoluteOffset % 60).padStart(2, '0');
 
-  const localDate = new Date(
-    date.getTime() - date.getTimezoneOffset() * 60_000,
-  )
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, -1);
 
@@ -159,8 +143,7 @@ export default function FitnessIntegrationsScreen() {
   const [lastSynced, setLastSynced] = useState<string | null>(null);
   const [workoutCount, setWorkoutCount] = useState<number | null>(null);
   const [stepSummaryCount, setStepSummaryCount] = useState<number | null>(null);
-  const [availabilityMessage, setAvailabilityMessage] =
-    useState<string | null>(null);
+  const [availabilityMessage, setAvailabilityMessage] = useState<string | null>(null);
 
   const refreshConnectionStatus = useCallback(async () => {
     setChecking(true);
@@ -172,9 +155,7 @@ export default function FitnessIntegrationsScreen() {
 
         if (!available) {
           setStatus('unavailable');
-          setAvailabilityMessage(
-            'Apple Health is not available on this device.',
-          );
+          setAvailabilityMessage('Apple Health is not available on this device.');
           return;
         }
 
@@ -194,13 +175,9 @@ export default function FitnessIntegrationsScreen() {
               'Health Connect needs to be updated before TRAINR can access it.',
             );
           } else if (availability.status === 'error') {
-            setAvailabilityMessage(
-              'TRAINR could not check Health Connect availability.',
-            );
+            setAvailabilityMessage('TRAINR could not check Health Connect availability.');
           } else {
-            setAvailabilityMessage(
-              'Health Connect is not available on this device.',
-            );
+            setAvailabilityMessage('Health Connect is not available on this device.');
           }
 
           return;
@@ -212,9 +189,7 @@ export default function FitnessIntegrationsScreen() {
       }
 
       setStatus('unavailable');
-      setAvailabilityMessage(
-        'Fitness integrations are not supported on this platform.',
-      );
+      setAvailabilityMessage('Fitness integrations are not supported on this platform.');
     } catch (error) {
       console.error('[Fitness Integrations] Status check failed:', error);
       setStatus('error');
@@ -247,10 +222,7 @@ export default function FitnessIntegrationsScreen() {
 
         const permissionResult = await requestAppleHealthReadAccess();
 
-        if (
-          !permissionResult.available ||
-          !permissionResult.requestCompleted
-        ) {
+        if (!permissionResult.available || !permissionResult.requestCompleted) {
           Alert.alert(
             'Unable to request access',
             'TRAINR could not complete the Apple Health permission request.',
@@ -290,10 +262,7 @@ export default function FitnessIntegrationsScreen() {
 
         const permissionResult = await requestHealthConnectReadAccess();
 
-        if (
-          !permissionResult.available ||
-          !permissionResult.requestCompleted
-        ) {
+        if (!permissionResult.available || !permissionResult.requestCompleted) {
           Alert.alert(
             'Unable to request access',
             'TRAINR could not complete the Health Connect permission request.',
@@ -316,8 +285,7 @@ export default function FitnessIntegrationsScreen() {
         let permissionMessage: string;
 
         if (missingCount === 0) {
-          permissionMessage =
-            'All requested read permissions were granted.';
+          permissionMessage = 'All requested read permissions were granted.';
         } else if (grantedCount > 0) {
           permissionMessage = `${grantedCount} of 6 requested permissions were granted. You can manage the remaining permissions in Health Connect settings.`;
         } else {
@@ -350,42 +318,89 @@ export default function FitnessIntegrationsScreen() {
 
       const endDate = new Date();
       const startDate = new Date();
-
-      // Initial foreground synchronisation window: previous 90 days.
       startDate.setDate(startDate.getDate() - 90);
 
-      const result = await syncAndPersistAppleHealth({
-        startDate,
-        endDate,
+      const result = await orchestrateFitnessSync({
+        workouts: {
+          enabled: true,
+          skippedReason: 'Apple Health workout synchronisation was not requested.',
+          run: () => syncAndPersistAppleHealth(),
+        },
+        steps: {
+          enabled: true,
+          skippedReason: 'Apple Health daily steps synchronisation was not requested.',
+          run: async () => {
+            const steps = await getAppleHealthDailySteps(startDate, endDate);
+            const savedCount =
+              steps.length > 0
+                ? await persistImportedFitnessSteps('apple_health', steps)
+                : 0;
+
+            return {
+              savedCount,
+              syncedAt: new Date().toISOString(),
+            };
+          },
+        },
       });
 
-      setWorkoutCount(result.workouts.length);
-      setLastSynced(result.syncedAt);
+      if (result.workouts.status === 'success') {
+        setWorkoutCount(result.workouts.data.importedCount);
+      } else {
+        setWorkoutCount(null);
+      }
 
-      // Step persistence is independent of the successful workout sync.
-      try {
-        const savedStepCount = await persistImportedFitnessSteps(
-          'apple_health',
-          result.steps,
-        );
-
-        setStepSummaryCount(savedStepCount);
-
-        Alert.alert(
-          'Synchronisation completed',
-          `${result.workouts.length} workout records synchronised and ${savedStepCount} daily step summaries saved.`,
-        );
-      } catch (stepError) {
-        console.error(
-          '[Fitness Integrations] Apple Health step persistence failed:',
-          stepError,
-        );
+      if (result.steps.status === 'success') {
+        setStepSummaryCount(result.steps.data.savedCount);
+      } else {
         setStepSummaryCount(null);
+      }
 
-        Alert.alert(
-          'Workouts synchronised',
-          `${result.workouts.length} workout records were synchronised successfully, but daily step summaries could not be saved. ${stepError instanceof Error ? stepError.message : 'Please try again.'}`,
+      const successfulTimestamps = [
+        result.workouts.status === 'success'
+          ? result.workouts.data.syncedAt
+          : null,
+        result.steps.status === 'success'
+          ? result.steps.data.syncedAt
+          : null,
+      ].filter((value): value is string => Boolean(value));
+
+      if (successfulTimestamps.length > 0) {
+        setLastSynced(
+          successfulTimestamps.sort().at(-1) ?? new Date().toISOString(),
         );
+      }
+
+      const workoutMessage =
+        result.workouts.status === 'success'
+          ? `${result.workouts.data.importedCount} workout records imported.`
+          : result.workouts.status === 'failed'
+            ? `Workout synchronisation failed: ${
+                result.workouts.error instanceof Error
+                  ? result.workouts.error.message
+                  : 'Please try again.'
+              }`
+            : `Workouts skipped: ${result.workouts.reason}`;
+
+      const stepsMessage =
+        result.steps.status === 'success'
+          ? `${result.steps.data.savedCount} daily step summaries saved.`
+          : result.steps.status === 'failed'
+            ? `Daily steps synchronisation failed: ${
+                result.steps.error instanceof Error
+                  ? result.steps.error.message
+                  : 'Please try again.'
+              }`
+            : `Daily steps skipped: ${result.steps.reason}`;
+
+      const summary = `${workoutMessage}\n\n${stepsMessage}`;
+
+      if (result.status === 'completed') {
+        Alert.alert('Synchronisation completed', summary);
+      } else if (result.status === 'partial') {
+        Alert.alert('Synchronisation partially completed', summary);
+      } else {
+        Alert.alert('Synchronisation unsuccessful', summary);
       }
     } catch (error) {
       console.error(
@@ -396,7 +411,7 @@ export default function FitnessIntegrationsScreen() {
         'Synchronisation failed',
         error instanceof Error
           ? error.message
-          : 'TRAINR could not synchronise your Apple Health data. Check your permissions and try again.',
+          : 'TRAINR could not synchronise your Apple Health data. Please try again.',
       );
     } finally {
       setSyncing(false);
@@ -410,94 +425,94 @@ export default function FitnessIntegrationsScreen() {
       const grantedPermissions =
         await getGrantedHealthConnectPermissions();
 
-      let workoutMessage = 'Workouts skipped: Exercise sessions permission not granted.';
-      let stepsMessage = 'Daily steps skipped: Steps permission not granted.';
-      let workoutSucceeded = false;
-      let stepsSucceeded = false;
+      const endDate = new Date();
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - 90);
 
-      // Workout synchronisation is independent of daily step synchronisation.
-      if (grantedPermissions.includes('ExerciseSession')) {
-        try {
-          const result = await syncAndPersistHealthConnect();
+      const result = await orchestrateFitnessSync({
+        workouts: {
+          enabled: grantedPermissions.includes('ExerciseSession'),
+          skippedReason: 'Exercise sessions permission not granted.',
+          run: () => syncAndPersistHealthConnect(),
+        },
+        steps: {
+          enabled: grantedPermissions.includes('Steps'),
+          skippedReason: 'Steps permission not granted.',
+          run: async () => {
+            const steps = await getHealthConnectDailySteps({
+              startTime: toLocalISOString(startDate),
+              endTime: toLocalISOString(endDate),
+            });
 
-          setWorkoutCount(result.importedCount);
-          setLastSynced(result.syncedAt);
+            const savedCount =
+              steps.length > 0
+                ? await persistImportedFitnessSteps('health_connect', steps)
+                : 0;
 
-          workoutSucceeded = true;
-          workoutMessage = `${result.importedCount} workout records imported.`;
-        } catch (workoutError) {
-          console.error(
-            '[Fitness Integrations] Health Connect workout synchronisation failed:',
-            workoutError,
-          );
+            return {
+              savedCount,
+              syncedAt: new Date().toISOString(),
+            };
+          },
+        },
+      });
 
-          setWorkoutCount(null);
-          workoutMessage = `Workout synchronisation failed: ${
-            workoutError instanceof Error
-              ? workoutError.message
-              : 'Please try again.'
-          }`;
-        }
+      if (result.workouts.status === 'success') {
+        setWorkoutCount(result.workouts.data.importedCount);
       } else {
         setWorkoutCount(null);
       }
 
-      // Daily steps can still be retrieved and persisted without workout access.
-      if (grantedPermissions.includes('Steps')) {
-        try {
-          const endDate = new Date();
-          const startDate = new Date();
-          startDate.setDate(startDate.getDate() - 90);
-
-          const steps = await getHealthConnectDailySteps({
-            startTime: toLocalISOString(startDate),
-            endTime: toLocalISOString(endDate),
-          });
-
-          let savedStepCount = 0;
-
-          // Do not persist empty daily summaries when Health Connect
-          // contains no underlying step records.
-          if (steps.length > 0) {
-            savedStepCount = await persistImportedFitnessSteps(
-              'health_connect',
-              steps,
-            );
-          }
-
-          setStepSummaryCount(savedStepCount);
-
-          // A successful read is a successful sync, even when no
-          // step records are available to import.
-          setLastSynced(new Date().toISOString());
-
-          stepsSucceeded = true;
-          stepsMessage =
-            steps.length === 0
-              ? 'No step records found in Health Connect. Nothing to import.'
-              : `${savedStepCount} daily step summaries saved.`;
-        } catch (stepError) {
-          console.error(
-            '[Fitness Integrations] Health Connect steps retrieval or persistence failed:',
-            stepError,
-          );
-
-          setStepSummaryCount(null);
-          stepsMessage = `Daily step synchronisation failed: ${
-            stepError instanceof Error
-              ? stepError.message
-              : 'Please check your Steps permission and try again.'
-          }`;
-        }
+      if (result.steps.status === 'success') {
+        setStepSummaryCount(result.steps.data.savedCount);
       } else {
         setStepSummaryCount(null);
       }
 
+      const successfulTimestamps = [
+        result.workouts.status === 'success'
+          ? result.workouts.data.syncedAt
+          : null,
+        result.steps.status === 'success'
+          ? result.steps.data.syncedAt
+          : null,
+      ].filter((value): value is string => Boolean(value));
+
+      if (successfulTimestamps.length > 0) {
+        setLastSynced(
+          successfulTimestamps.sort().at(-1) ?? new Date().toISOString(),
+        );
+      }
+
+      const workoutMessage =
+        result.workouts.status === 'success'
+          ? `${result.workouts.data.importedCount} workout records imported.`
+          : result.workouts.status === 'failed'
+            ? `Workout synchronisation failed: ${
+                result.workouts.error instanceof Error
+                  ? result.workouts.error.message
+                  : 'Please try again.'
+              }`
+            : `Workouts skipped: ${result.workouts.reason}`;
+
+      const stepsMessage =
+        result.steps.status === 'success'
+          ? result.steps.data.savedCount === 0
+            ? 'No step records found in Health Connect. Nothing to import.'
+            : `${result.steps.data.savedCount} daily step summaries saved.`
+          : result.steps.status === 'failed'
+            ? `Daily steps synchronisation failed: ${
+                result.steps.error instanceof Error
+                  ? result.steps.error.message
+                  : 'Please check your Steps permission and try again.'
+              }`
+            : `Daily steps skipped: ${result.steps.reason}`;
+
       const summary = `${workoutMessage}\n\n${stepsMessage}`;
 
-      if (workoutSucceeded && stepsSucceeded) {
+      if (result.status === 'completed') {
         Alert.alert('Synchronisation completed', summary);
-      } else if (workoutSucceeded || stepsSucceeded) {
+      } else if (result.status === 'partial') {
         Alert.alert('Synchronisation partially completed', summary);
       } else {
         Alert.alert('Synchronisation unsuccessful', summary);
@@ -564,10 +579,7 @@ export default function FitnessIntegrationsScreen() {
                 `${providerName} has been disconnected from TRAINR. Previously imported workouts have been retained.`,
               );
             } catch (error) {
-              console.error(
-                '[Fitness Integrations] Disconnection failed:',
-                error,
-              );
+              console.error('[Fitness Integrations] Disconnection failed:', error);
               Alert.alert(
                 'Unable to disconnect',
                 error instanceof Error
@@ -600,8 +612,7 @@ export default function FitnessIntegrationsScreen() {
             try {
               setDeleting(true);
 
-              const deletedCount =
-                await deleteImportedHealthConnectWorkouts();
+              const deletedCount = await deleteImportedHealthConnectWorkouts();
 
               setStatus('disconnected');
               setLastSynced(null);
@@ -613,10 +624,7 @@ export default function FitnessIntegrationsScreen() {
                 `${deletedCount} imported workout records were deleted. Imported step summaries were also deleted. Health Connect has been disconnected from TRAINR.`,
               );
             } catch (error) {
-              console.error(
-                '[Fitness Integrations] Workout deletion failed:',
-                error,
-              );
+              console.error('[Fitness Integrations] Workout deletion failed:', error);
               Alert.alert(
                 'Unable to delete imported fitness data',
                 error instanceof Error
@@ -668,9 +676,7 @@ export default function FitnessIntegrationsScreen() {
     return date.toLocaleString();
   };
 
-  const providerName = isAppleHealth
-    ? 'Apple Health'
-    : 'Google Health Connect';
+  const providerName = isAppleHealth ? 'Apple Health' : 'Google Health Connect';
 
   const platformName = isAppleHealth ? 'Apple iOS' : 'Android';
 
@@ -729,20 +735,18 @@ export default function FitnessIntegrationsScreen() {
       >
         {platform === 'unsupported' ? (
           <View
-              style={{
-                flex: 1,
-                justifyContent: 'center',
-              }}
-            >
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+            }}
+          >
             <Stack gap={theme.spacing.sm}>
               <AppText variant="h2" color={theme.colors.text.primary}>
                 Fitness integrations
               </AppText>
-              <AppText
-                variant="body"
-                color={theme.colors.text.secondary}
-              >
-                Fitness integrations are currently supported on iOS and Android devices only.
+              <AppText variant="body" color={theme.colors.text.secondary}>
+                Fitness integrations are currently supported on iOS and Android devices
+                only.
               </AppText>
             </Stack>
           </View>
@@ -765,11 +769,9 @@ export default function FitnessIntegrationsScreen() {
                 Your fitness data, in one place.
               </AppText>
 
-              <AppText
-                variant="body"
-                color={theme.colors.text.secondary}
-              >
-                Connect supported fitness platforms to bring your activity data into TRAINR.
+              <AppText variant="body" color={theme.colors.text.secondary}>
+                Connect supported fitness platforms to bring your activity data into
+                TRAINR.
               </AppText>
             </Stack>
 
@@ -791,10 +793,7 @@ export default function FitnessIntegrationsScreen() {
                   </AppText>
                 </Row>
 
-                <AppText
-                  variant="bodySmall"
-                  color={theme.colors.text.secondary}
-                >
+                <AppText variant="bodySmall" color={theme.colors.text.secondary}>
                   {isAppleHealth
                     ? 'Connect Apple Health to retrieve supported fitness activity, including daily step totals and workout records.'
                     : 'Connect Google Health Connect to retrieve supported fitness activity, including daily step totals and workout records.'}
@@ -813,15 +812,9 @@ export default function FitnessIntegrationsScreen() {
                 </View> */}
 
                 {checking ? (
-                  <ActivityIndicator
-                    color={theme.colors.primary}
-                    size="small"
-                  />
+                  <ActivityIndicator color={theme.colors.primary} size="small" />
                 ) : status === 'unavailable' ? (
-                  <AppText
-                    variant="bodySmall"
-                    color={theme.colors.text.secondary}
-                  >
+                  <AppText variant="bodySmall" color={theme.colors.text.secondary}>
                     {availabilityMessage ??
                       `${providerName} is not available on this device.`}
                   </AppText>
@@ -833,9 +826,7 @@ export default function FitnessIntegrationsScreen() {
                       loading={syncing}
                       disabled={disconnecting || deleting}
                     >
-                      {isAppleHealth
-                        ? 'Sync Apple Health'
-                        : 'Sync Health Connect'}
+                      {isAppleHealth ? 'Sync Apple Health' : 'Sync Health Connect'}
                     </Button>
 
                     <Button
@@ -863,10 +854,7 @@ export default function FitnessIntegrationsScreen() {
                 ) : (
                   <Stack gap={theme.spacing.sm}>
                     {status === 'error' && (
-                      <AppText
-                        variant="bodySmall"
-                        color={theme.colors.text.secondary}
-                      >
+                      <AppText variant="bodySmall" color={theme.colors.text.secondary}>
                         TRAINR could not verify your connection. Try checking again.
                       </AppText>
                     )}
@@ -913,16 +901,10 @@ export default function FitnessIntegrationsScreen() {
                       gap: 12,
                     }}
                   >
-                    <AppText
-                      variant="bodySmall"
-                      color={theme.colors.text.secondary}
-                    >
-                      Workout records retrieved
+                    <AppText variant="bodySmall" color={theme.colors.text.secondary}>
+                      Workout records imported
                     </AppText>
-                    <AppText
-                      variant="bodyMedium"
-                      color={theme.colors.text.primary}
-                    >
+                    <AppText variant="bodyMedium" color={theme.colors.text.primary}>
                       {workoutCount === null ? '—' : workoutCount}
                     </AppText>
                   </View>
@@ -935,16 +917,10 @@ export default function FitnessIntegrationsScreen() {
                       gap: 12,
                     }}
                   >
-                    <AppText
-                      variant="bodySmall"
-                      color={theme.colors.text.secondary}
-                    >
-                      Daily step summaries retrieved
+                    <AppText variant="bodySmall" color={theme.colors.text.secondary}>
+                      Daily step summaries saved
                     </AppText>
-                    <AppText
-                      variant="bodyMedium"
-                      color={theme.colors.text.primary}
-                    >
+                    <AppText variant="bodyMedium" color={theme.colors.text.primary}>
                       {stepSummaryCount === null ? '—' : stepSummaryCount}
                     </AppText>
                   </View>
@@ -957,11 +933,8 @@ export default function FitnessIntegrationsScreen() {
                       gap: 12,
                     }}
                   >
-                    <AppText
-                      variant="bodySmall"
-                      color={theme.colors.text.secondary}
-                    >
-                      Last synchronised
+                    <AppText variant="bodySmall" color={theme.colors.text.secondary}>
+                      Last successful sync activity
                     </AppText>
                     <AppText
                       variant="caption"
@@ -985,35 +958,26 @@ export default function FitnessIntegrationsScreen() {
                   Your data and privacy
                 </AppText>
 
-                <AppText
-                  variant="bodySmall"
-                  color={theme.colors.text.secondary}
-                >
+                <AppText variant="bodySmall" color={theme.colors.text.secondary}>
                   {isAppleHealth
                     ? 'You control which Apple Health permissions you grant. TRAINR requests read access to supported fitness information.'
                     : 'You control which Health Connect permissions you grant. TRAINR requests read-only access to supported fitness information.'}
                 </AppText>
 
-                <AppText
-                  variant="bodySmall"
-                  color={theme.colors.text.secondary}
-                >
-                  Disconnecting {providerName} stops future synchronisation. Previously imported workout records are retained.
+                <AppText variant="bodySmall" color={theme.colors.text.secondary}>
+                  Disconnecting {providerName} stops future synchronisation. Previously
+                  imported workout records are retained.
                 </AppText>
 
                 {isHealthConnect && (
-                  <AppText
-                    variant="bodySmall"
-                    color={theme.colors.text.secondary}
-                  >
-                    You can separately delete imported Health Connect workouts. This also disconnects Health Connect from TRAINR. Manually logged workouts and progress photos are unaffected.
+                  <AppText variant="bodySmall" color={theme.colors.text.secondary}>
+                    You can separately delete imported Health Connect workouts. This also
+                    disconnects Health Connect from TRAINR. Manually logged workouts and
+                    progress photos are unaffected.
                   </AppText>
                 )}
 
-                <AppText
-                  variant="bodySmall"
-                  color={theme.colors.text.secondary}
-                >
+                <AppText variant="bodySmall" color={theme.colors.text.secondary}>
                   {isAppleHealth
                     ? 'Apple Health permissions can be reviewed or changed through your device settings.'
                     : 'Health Connect permissions can be reviewed or changed through Health Connect settings on your device.'}

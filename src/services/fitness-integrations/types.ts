@@ -63,6 +63,13 @@ export interface FitnessIntegrationSyncResult {
   syncedAt: string;
 }
 
+export interface AppleHealthWorkoutSyncResult {
+  provider: 'apple_health';
+  importedCount: number;
+  deletedProviderRecordIds: string[];
+  syncedAt: string;
+}
+
 export interface AppleHealthSyncResult {
   provider: 'apple_health';
   steps: ImportedFitnessStepTotal[];

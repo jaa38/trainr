@@ -10,9 +10,9 @@ import {
   getAppleHealthWorkoutAnchor,
   syncAndPersistAppleHealth,
 } from '../apple-health-persistence';
-import { syncAppleHealth } from '../apple-health-sync';
+import { getAppleHealthWorkouts } from '../apple-health-workouts';
 
-import type { AppleHealthSyncResult } from '../../types';
+import type { AppleHealthWorkoutQueryResult } from '../apple-health-workouts';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(),
@@ -28,8 +28,8 @@ jest.mock('@/lib/supabase', () => ({
   },
 }));
 
-jest.mock('../apple-health-sync', () => ({
-  syncAppleHealth: jest.fn(),
+jest.mock('../apple-health-workouts', () => ({
+  getAppleHealthWorkouts: jest.fn(),
 }));
 
 const getItem = jest.mocked(SecureStore.getItemAsync);
@@ -38,7 +38,7 @@ const deleteItem = jest.mocked(SecureStore.deleteItemAsync);
 const getUser = jest.mocked(supabase.auth.getUser);
 const from = jest.mocked(supabase.from);
 const rpc = jest.mocked(supabase.rpc);
-const sync = jest.mocked(syncAppleHealth);
+const queryWorkouts = jest.mocked(getAppleHealthWorkouts);
 
 const USER_ID = 'gym-goer-123';
 const LEGACY_KEY = `trainr.fitness-sync-anchor.v1.${USER_ID}.apple_health`;
@@ -74,18 +74,11 @@ const workout = {
   },
 };
 
-const result: AppleHealthSyncResult = {
+const result: AppleHealthWorkoutQueryResult = {
   provider: 'apple_health',
-  steps: [],
   workouts: [workout],
-  deletedWorkoutRecordIds: [],
-  nextWorkoutAnchor: NEXT_ANCHOR,
-  syncedAt: '2026-12-04T09:00:00.000Z',
-};
-
-const options = {
-  startDate: new Date('2026-12-01T00:00:00.000Z'),
-  endDate: new Date('2026-12-05T00:00:00.000Z'),
+  deletedProviderRecordIds: [],
+  nextAnchor: NEXT_ANCHOR,
 };
 
 function authenticate() {
@@ -140,7 +133,7 @@ describe('Apple Health persistence', () => {
     setItem.mockResolvedValue(undefined);
     deleteItem.mockResolvedValue(undefined);
 
-    sync.mockResolvedValue(result);
+    queryWorkouts.mockResolvedValue(result);
 
     from.mockReturnValue(makeStatusQuery() as never);
     makeRpcSuccess();
@@ -347,29 +340,28 @@ describe('Apple Health persistence', () => {
   it('passes the existing anchor unchanged to HealthKit sync', async () => {
     getItem.mockResolvedValue(storedState(OLD_ANCHOR));
 
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
-    expect(sync).toHaveBeenCalledWith({
-      ...options,
-      workoutStartDate: new Date(WORKOUT_WINDOW_START),
-      workoutAnchor: OLD_ANCHOR,
+    expect(queryWorkouts).toHaveBeenCalledWith({
+      startDate: new Date(WORKOUT_WINDOW_START),
+      anchor: OLD_ANCHOR,
     });
   });
 
   it('does not sync when the integration is disconnected', async () => {
     from.mockReturnValue(makeStatusQuery('disconnected') as never);
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'Apple Health is disconnected. Reconnect it before synchronising.',
     );
 
-    expect(sync).not.toHaveBeenCalled();
+    expect(queryWorkouts).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
     expect(getItem).not.toHaveBeenCalled();
   });
 
   it('persists mapped workout changes through one transactional RPC', async () => {
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
     expect(rpc).toHaveBeenCalledWith(
       'persist_apple_health_workout_changes',
@@ -399,7 +391,7 @@ describe('Apple Health persistence', () => {
   });
 
   it('does not send user ID or provider identity in workout payload rows', async () => {
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
     const call = rpc.mock.calls.find(
       ([name]) => name === 'persist_apple_health_workout_changes',
@@ -416,12 +408,12 @@ describe('Apple Health persistence', () => {
   });
 
   it('sends deleted IDs and workout upserts in the same RPC', async () => {
-    sync.mockResolvedValue({
+    queryWorkouts.mockResolvedValue({
       ...result,
-      deletedWorkoutRecordIds: ['record-to-delete'],
+      deletedProviderRecordIds: ['record-to-delete'],
     });
 
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
     expect(rpc).toHaveBeenCalledWith(
       'persist_apple_health_workout_changes',
@@ -433,13 +425,13 @@ describe('Apple Health persistence', () => {
   });
 
   it('deduplicates deleted provider record IDs', async () => {
-    sync.mockResolvedValue({
+    queryWorkouts.mockResolvedValue({
       ...result,
       workouts: [],
-      deletedWorkoutRecordIds: ['record-1', 'record-1', 'record-2'],
+      deletedProviderRecordIds: ['record-1', 'record-1', 'record-2'],
     });
 
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
     expect(rpc).toHaveBeenCalledWith(
       'persist_apple_health_workout_changes',
@@ -455,7 +447,7 @@ describe('Apple Health persistence', () => {
       error: new Error('Persistence failed'),
     } as never);
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'Your sync position was not advanced.',
     );
 
@@ -468,29 +460,23 @@ describe('Apple Health persistence', () => {
     const nativeError = new Error(
       'Invalid base64 string: corrupted-anchor',
     );
-    const workoutError = new Error(
+    const syncError = new Error(
       'Unable to retrieve workouts from Apple Health.',
       { cause: nativeError },
     );
-    const syncError = new Error(
-      'Unable to synchronise Apple Health data. Please try again.',
-      { cause: workoutError },
-    );
 
-    sync
+    queryWorkouts
       .mockRejectedValueOnce(syncError)
       .mockResolvedValueOnce(result);
 
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
-    expect(sync).toHaveBeenNthCalledWith(1, {
-      ...options,
-      workoutStartDate: new Date(WORKOUT_WINDOW_START),
-      workoutAnchor: OLD_ANCHOR,
+    expect(queryWorkouts).toHaveBeenNthCalledWith(1, {
+      startDate: new Date(WORKOUT_WINDOW_START),
+      anchor: OLD_ANCHOR,
     });
-    expect(sync).toHaveBeenNthCalledWith(2, {
-      ...options,
-      workoutStartDate: new Date(WORKOUT_WINDOW_START),
+    expect(queryWorkouts).toHaveBeenNthCalledWith(2, {
+      startDate: new Date(WORKOUT_WINDOW_START),
     });
 
     expect(deleteItem).not.toHaveBeenCalledWith(KEY);
@@ -517,17 +503,17 @@ describe('Apple Health persistence', () => {
     getItem.mockResolvedValue(storedState(OLD_ANCHOR));
 
     const syncError = new Error(
-      'Unable to synchronise Apple Health data. Please try again.',
+      'Unable to retrieve workouts from Apple Health.',
       { cause: new Error('HealthKit permission denied') },
     );
 
-    sync.mockRejectedValue(syncError);
+    queryWorkouts.mockRejectedValue(syncError);
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
-      'Unable to synchronise Apple Health data. Please try again.',
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
+      'Unable to retrieve workouts from Apple Health.',
     );
 
-    expect(sync).toHaveBeenCalledTimes(1);
+    expect(queryWorkouts).toHaveBeenCalledTimes(1);
     expect(deleteItem).toHaveBeenCalledWith(LEGACY_KEY);
     expect(deleteItem).not.toHaveBeenCalledWith(KEY);
     expect(setItem).not.toHaveBeenCalled();
@@ -539,27 +525,23 @@ describe('Apple Health persistence', () => {
     const nativeError = new Error(
       'Invalid base64 string: corrupted-anchor',
     );
-    const workoutError = new Error(
+    const syncError = new Error(
       'Unable to retrieve workouts from Apple Health.',
       { cause: nativeError },
     );
-    const syncError = new Error(
-      'Unable to synchronise Apple Health data. Please try again.',
-      { cause: workoutError },
-    );
 
-    sync
+    queryWorkouts
       .mockRejectedValueOnce(syncError)
       .mockRejectedValueOnce(
-        new Error('Unable to synchronise Apple Health data. Please try again.'),
+        new Error('Unable to retrieve workouts from Apple Health.'),
       );
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
-      'Unable to synchronise Apple Health data. Please try again.',
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
+      'Unable to retrieve workouts from Apple Health.',
     );
 
     expect(deleteItem).not.toHaveBeenCalledWith(KEY);
-    expect(sync).toHaveBeenCalledTimes(2);
+    expect(queryWorkouts).toHaveBeenCalledTimes(2);
     expect(
       rpc.mock.calls.some(
         ([name]) => name === 'persist_apple_health_workout_changes',
@@ -575,31 +557,27 @@ describe('Apple Health persistence', () => {
     const nativeError = new Error(
       'Invalid base64 string: corrupted-anchor',
     );
-    const workoutError = new Error(
+    const syncError = new Error(
       'Unable to retrieve workouts from Apple Health.',
       { cause: nativeError },
     );
-    const syncError = new Error(
-      'Unable to synchronise Apple Health data. Please try again.',
-      { cause: workoutError },
-    );
 
-    sync.mockRejectedValueOnce(syncError);
+    queryWorkouts.mockRejectedValueOnce(syncError);
     setItem.mockRejectedValueOnce(new Error('SecureStore reset failed'));
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'Unable to reset your Apple Health sync position. Please try again.',
     );
 
-    expect(sync).toHaveBeenCalledTimes(1);
+    expect(queryWorkouts).toHaveBeenCalledTimes(1);
     expect(setItem).toHaveBeenCalledTimes(1);
     expect(setItem).toHaveBeenCalledWith(KEY, storedState(null));
   });
 
   it('does not persist an anchor when HealthKit sync fails', async () => {
-    sync.mockRejectedValue(new Error('HealthKit failed'));
+    queryWorkouts.mockRejectedValue(new Error('HealthKit failed'));
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'HealthKit failed',
     );
 
@@ -609,30 +587,30 @@ describe('Apple Health persistence', () => {
   it('does not sync when the stored anchor cannot be read', async () => {
     getItem.mockRejectedValue(new Error('SecureStore unavailable'));
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'Unable to read your Apple Health sync position.',
     );
 
-    expect(sync).not.toHaveBeenCalled();
+    expect(queryWorkouts).not.toHaveBeenCalled();
     expect(setItem).not.toHaveBeenCalled();
   });
 
   it('reports failure if saving the next anchor fails', async () => {
     setItem.mockRejectedValue(new Error('SecureStore write failed'));
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'Your workouts were saved, but the Apple Health sync position could not be updated.',
     );
   });
 
   it('persists an empty workout batch and advances the anchor', async () => {
-    sync.mockResolvedValue({
+    queryWorkouts.mockResolvedValue({
       ...result,
       workouts: [],
-      deletedWorkoutRecordIds: [],
+      deletedProviderRecordIds: [],
     });
 
-    await syncAndPersistAppleHealth(options);
+    await syncAndPersistAppleHealth();
 
     expect(rpc).toHaveBeenCalledWith(
       'persist_apple_health_workout_changes',
@@ -655,11 +633,11 @@ describe('Apple Health persistence', () => {
       error: null,
     } as never);
 
-    await expect(syncAndPersistAppleHealth(options)).rejects.toThrow(
+    await expect(syncAndPersistAppleHealth()).rejects.toThrow(
       'Please sign in',
     );
 
     expect(getItem).not.toHaveBeenCalled();
-    expect(sync).not.toHaveBeenCalled();
+    expect(queryWorkouts).not.toHaveBeenCalled();
   });
 });
