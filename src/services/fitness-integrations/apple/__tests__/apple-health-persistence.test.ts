@@ -12,7 +12,7 @@ import {
 } from '../apple-health-persistence';
 import { syncAppleHealth } from '../apple-health-sync';
 
-import type { AppleHealthSyncResult } from '../types';
+import type { AppleHealthSyncResult } from '../../types';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(),

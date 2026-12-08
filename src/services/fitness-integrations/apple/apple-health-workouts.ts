@@ -6,7 +6,7 @@ import {
 import type {
   FitnessProviderSource,
   ImportedFitnessWorkout,
-} from './types';
+} from '../types';
 
 export interface AppleHealthWorkoutQueryOptions {
   startDate: Date;

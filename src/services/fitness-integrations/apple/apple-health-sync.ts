@@ -2,7 +2,7 @@ import { isAppleHealthAvailable } from './apple-health';
 import { getAppleHealthDailySteps } from './apple-health-steps';
 import { getAppleHealthWorkouts } from './apple-health-workouts';
 
-import type { AppleHealthSyncResult } from './types';
+import type { AppleHealthSyncResult } from '../types';
 
 export interface AppleHealthSyncOptions {
   startDate: Date;

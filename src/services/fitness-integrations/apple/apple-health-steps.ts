@@ -5,7 +5,7 @@ import {
 import type {
   FitnessProviderSource,
   ImportedFitnessStepTotal,
-} from './types';
+} from '../types';
 
 const STEP_COUNT_IDENTIFIER = 'HKQuantityTypeIdentifierStepCount' as const;
 

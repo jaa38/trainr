@@ -9,7 +9,7 @@ import type {
   AppleHealthSyncResult,
   FitnessIntegrationProvider,
   ImportedFitnessWorkout,
-} from './types';
+} from '../types';
 
 import type { AppleHealthSyncOptions } from './apple-health-sync';
 

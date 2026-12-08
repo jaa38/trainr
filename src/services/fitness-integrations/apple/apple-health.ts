@@ -3,7 +3,7 @@ import {
   requestAuthorization,
 } from "@kingstinct/react-native-healthkit";
 
-import type { FitnessIntegrationPermissionResult } from "./types";
+import type { FitnessIntegrationPermissionResult } from '../types';
 
 const APPLE_HEALTH_READ_TYPES = [
   "HKQuantityTypeIdentifierStepCount",

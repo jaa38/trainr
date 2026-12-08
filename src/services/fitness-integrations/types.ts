@@ -22,7 +22,8 @@ export interface FitnessIntegrationError {
 
 export interface FitnessProviderSource {
   name: string;
-  bundleIdentifier: string;
+  bundleIdentifier?: string;
+  packageName?: string;
   version?: string;
   operatingSystemVersion?: string;
   productType?: string;
@@ -46,6 +47,7 @@ export interface ImportedFitnessWorkout {
   totalEnergyBurnedKilocalories?: number;
   totalDistanceMeters?: number;
   source: FitnessProviderSource;
+  providerMetadata?: Record<string, unknown>;
 }
 
 export interface FitnessIntegrationPermissionResult {
