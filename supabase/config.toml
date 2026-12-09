@@ -453,6 +453,11 @@ verify_jwt = false
 import_map = "./functions/paystack-webhook/deno.json"
 entrypoint = "./functions/paystack-webhook/index.ts"
 
+[functions.revenuecat-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/revenuecat-webhook/index.ts"
+
 # Trainer earnings dashboard
 [functions.trainer-earnings-dashboard]
 enabled = true
