@@ -2136,7 +2136,8 @@ const refundNotificationCases = [
   {
     event_type: "refund_rejected",
     title: "Refund request declined",
-    body: "Your refund request has been declined.",
+    body:
+      "Your refund request has been declined. Reason: The session was cancelled outside the refund policy.",
   },
   {
     event_type: "refund_reversed",
@@ -2173,7 +2174,13 @@ for (const refundCase of refundNotificationCases) {
             event_type: refundCase.event_type,
             entity_type: "booking",
             entity_id: testRefundPayload.booking_id,
-            payload: testRefundPayload,
+            payload: refundCase.event_type === "refund_rejected"
+              ? {
+                ...testRefundPayload,
+                review_reason:
+                  "The session was cancelled outside the refund policy.",
+              }
+              : testRefundPayload,
           }),
         ],
         tokens: [

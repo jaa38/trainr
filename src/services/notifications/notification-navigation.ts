@@ -76,6 +76,14 @@ export function resolveNotificationRoute({
         case 'payment_failed':
         case 'session_reminder':
         case 'session_completed':
+        case 'refund_initiated':
+        case 'refund_approved':
+        case 'refund_awaiting_integration':
+        case 'refund_processing':
+        case 'refund_completed':
+        case 'refund_failed':
+        case 'refund_rejected':
+        case 'refund_reversed':
             return role === 'gym_goer' && entityType === 'booking'
                 ? GYM_GOER_SESSIONS
                 : fallback;

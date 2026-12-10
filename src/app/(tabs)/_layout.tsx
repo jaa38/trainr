@@ -10,6 +10,7 @@ export default function TabsLayout() {
       <Stack.Screen name="shared" />
       <Stack.Screen name="notification-settings" />
       <Stack.Screen name="notifications" />
+      <Stack.Screen name="refund-review-test" />
       <Stack.Screen name="chat" />
       <Stack.Screen name="trainer-profile/[id]" />
       <Stack.Screen name="booking/[trainerId]" />

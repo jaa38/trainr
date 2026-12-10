@@ -26,6 +26,14 @@ describe('resolveNotificationRoute', () => {
     'payment_failed',
     'session_reminder',
     'session_completed',
+    'refund_initiated',
+    'refund_approved',
+    'refund_awaiting_integration',
+    'refund_processing',
+    'refund_completed',
+    'refund_failed',
+    'refund_rejected',
+    'refund_reversed',
   ])('routes gym-goer event %s to sessions', (eventType) => {
     expect(
       resolveNotificationRoute({

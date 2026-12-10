@@ -55,6 +55,38 @@ type BookingPayment = {
   created_at: string;
 };
 
+type BookingCancellation = {
+  id: string;
+  booking_id: string;
+  refund_eligible: boolean;
+  refund_percentage: number | string;
+  eligible_refund_amount: number | string;
+  currency: string;
+  payment_id: string | null;
+};
+
+type BookingRefund = {
+  id: string;
+  booking_id: string;
+  payment_id: string;
+  original_amount: number | string;
+  refund_percentage: number | string;
+  refund_amount: number | string;
+  currency: string;
+  refund_status:
+    | 'awaiting_review'
+    | 'approved'
+    | 'awaiting_integration'
+    | 'processing'
+    | 'completed'
+    | 'failed'
+    | 'rejected'
+    | 'reversed';
+  provider_reference: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type PaymentFunctionResponse = {
   paymentId?: string;
   bookingId?: string;
@@ -96,6 +128,21 @@ function formatMoney(amount: number, currency: string) {
 
 function formatStatus(status: Booking['status']) {
   return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+function formatRefundStatus(status: BookingRefund['refund_status']) {
+  const labels: Record<BookingRefund['refund_status'], string> = {
+    awaiting_review: 'Awaiting review',
+    approved: 'Approved',
+    awaiting_integration: 'Awaiting processing',
+    processing: 'Processing',
+    completed: 'Refund completed',
+    failed: 'Refund failed',
+    rejected: 'Refund rejected',
+    reversed: 'Refund reversed',
+  };
+
+  return labels[status];
 }
 
 function createIdempotencyKey(): string {
@@ -151,6 +198,22 @@ export default function SessionsScreen() {
     new Map(),
   );
   const [payments, setPayments] = useState<BookingPayment[]>([]);
+  const [refundsByBooking, setRefundsByBooking] = useState<
+    Map<string, BookingRefund>
+  >(new Map());
+  const [cancellationsByBooking, setCancellationsByBooking] = useState<
+    Map<string, BookingCancellation>
+  >(new Map());
+  const [refundHistoryStatus, setRefundHistoryStatus] = useState<
+    'loading' | 'available' | 'unavailable'
+  >('loading');
+  const [refundRequestBooking, setRefundRequestBooking] =
+    useState<Booking | null>(null);
+  const [refundRequestCancellation, setRefundRequestCancellation] =
+    useState<BookingCancellation | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [submittingRefundBookingId, setSubmittingRefundBookingId] =
+    useState<string | null>(null);
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
   const [processingPaymentBookingId, setProcessingPaymentBookingId] = useState<
     string | null
@@ -179,6 +242,9 @@ export default function SessionsScreen() {
         setBookings([]);
         setPaymentStatuses(new Map());
         setPayments([]);
+        setRefundsByBooking(new Map());
+        setCancellationsByBooking(new Map());
+        setRefundHistoryStatus('available');
         setReviewedBookingIds(new Set());
         setIsLoading(false);
         setIsRefreshing(false);
@@ -193,6 +259,7 @@ export default function SessionsScreen() {
       }
 
       setErrorMessage(null);
+      setRefundHistoryStatus('loading');
 
       try {
         const { data, error } = await supabase
@@ -263,6 +330,70 @@ export default function SessionsScreen() {
           setPaymentStatuses(latestPaymentsByBooking);
         }
 
+        const bookingIds = bookingsWithTrainers.map((booking) => booking.id);
+        let refundHistoryAvailable = true;
+
+        if (bookingIds.length > 0) {
+          const { data: refundRows, error: refundsError } = await supabase
+            .from('payment_refunds')
+            .select(
+              'id, booking_id, payment_id, original_amount, refund_percentage, refund_amount, currency, refund_status, provider_reference, created_at, updated_at',
+            )
+            .in('booking_id', bookingIds)
+            .order('updated_at', { ascending: false });
+
+          if (refundsError) {
+            console.error('[Sessions] Unable to load refund history:', refundsError);
+            refundHistoryAvailable = false;
+            // Preserve the last known refund records when a refresh fails.
+          } else {
+            const latestRefundsByBooking = new Map<string, BookingRefund>();
+
+            for (const row of (refundRows ?? []) as BookingRefund[]) {
+              if (!latestRefundsByBooking.has(row.booking_id)) {
+                latestRefundsByBooking.set(row.booking_id, row);
+              }
+            }
+
+            setRefundsByBooking(latestRefundsByBooking);
+          }
+        } else {
+          setRefundsByBooking(new Map());
+        }
+
+        if (bookingIds.length > 0) {
+          const { data: cancellationRows, error: cancellationsError } =
+            await supabase
+              .from('booking_cancellations')
+              .select(
+                'id, booking_id, refund_eligible, refund_percentage, eligible_refund_amount, currency, payment_id',
+              )
+              .in('booking_id', bookingIds);
+
+          if (cancellationsError) {
+            console.error(
+              '[Sessions] Unable to load cancellation records:',
+              cancellationsError,
+            );
+            refundHistoryAvailable = false;
+            // Preserve the last known cancellation records on refresh failure.
+          } else {
+            const cancellationMap = new Map<string, BookingCancellation>();
+
+            for (const row of (cancellationRows ?? []) as BookingCancellation[]) {
+              cancellationMap.set(row.booking_id, row);
+            }
+
+            setCancellationsByBooking(cancellationMap);
+          }
+        } else {
+          setCancellationsByBooking(new Map());
+        }
+
+        setRefundHistoryStatus(
+          refundHistoryAvailable ? 'available' : 'unavailable',
+        );
+
         const completedBookingIds = bookingsWithTrainers
           .filter((booking) => booking.status === 'completed')
           .map((booking) => booking.id);
@@ -286,6 +417,7 @@ export default function SessionsScreen() {
         }
       } catch (error) {
         console.error('[Sessions] Unable to load bookings:', error);
+        setRefundHistoryStatus('unavailable');
         setErrorMessage('We couldn’t load your bookings. Please try again.');
       } finally {
         setIsLoading(false);
@@ -294,6 +426,96 @@ export default function SessionsScreen() {
     },
     [user],
   );
+
+  const openRefundRequest = (
+    booking: Booking,
+    cancellation: BookingCancellation,
+  ) => {
+    if (
+      !user ||
+      booking.status !== 'cancelled' ||
+      !cancellation.refund_eligible ||
+      !cancellation.payment_id ||
+      refundsByBooking.has(booking.id) ||
+      submittingRefundBookingId !== null
+    ) {
+      return;
+    }
+
+    setRefundRequestBooking(booking);
+    setRefundRequestCancellation(cancellation);
+    setRefundReason('');
+  };
+
+  const closeRefundRequest = () => {
+    if (submittingRefundBookingId !== null) return;
+
+    setRefundRequestBooking(null);
+    setRefundRequestCancellation(null);
+    setRefundReason('');
+  };
+
+  const handleSubmitRefundRequest = async () => {
+    const booking = refundRequestBooking;
+    const cancellation = refundRequestCancellation;
+    const reason = refundReason.trim();
+
+    if (
+      !user ||
+      !booking ||
+      !cancellation ||
+      booking.status !== 'cancelled' ||
+      !cancellation.refund_eligible ||
+      !cancellation.payment_id ||
+      reason.length === 0 ||
+      reason.length > 500 ||
+      submittingRefundBookingId !== null
+    ) {
+      return;
+    }
+
+    if (refundsByBooking.has(booking.id)) {
+      Alert.alert(
+        'Refund already requested',
+        'A refund request already exists for this booking.',
+      );
+      closeRefundRequest();
+      return;
+    }
+
+    setSubmittingRefundBookingId(booking.id);
+
+    try {
+      const { error } = await supabase.rpc('initiate_booking_refund', {
+        p_cancellation_id: cancellation.id,
+        p_refund_reason: reason,
+      });
+
+      if (error) throw error;
+
+      setRefundRequestBooking(null);
+      setRefundRequestCancellation(null);
+      setRefundReason('');
+
+      await loadBookings(true);
+
+      Alert.alert(
+        'Refund request submitted',
+        'Your request has been recorded for review. This does not mean the refund has been processed or that money has been returned yet.',
+      );
+    } catch (error) {
+      console.error('[Sessions] Unable to submit refund request:', error);
+
+      Alert.alert(
+        'Unable to submit request',
+        error instanceof Error
+          ? error.message
+          : 'We could not submit your refund request. Please try again.',
+      );
+    } finally {
+      setSubmittingRefundBookingId(null);
+    }
+  };
 
   const handleCancelBooking = (booking: Booking) => {
     if (
@@ -1303,6 +1525,91 @@ export default function SessionsScreen() {
                               </View>
                             ) : null}
 
+                            {(() => {
+                              const refund = refundsByBooking.get(payment.booking_id);
+
+                              if (!refund) return null;
+
+                              return (
+                                <View
+                                  style={{
+                                    padding: spacing.md,
+                                    borderRadius: 12,
+                                    borderWidth: 1,
+                                    borderColor: colors.border.default,
+                                    backgroundColor: colors.background.secondary,
+                                    gap: spacing.xs,
+                                  }}
+                                >
+                                  <AppText
+                                    variant="h3"
+                                    color={colors.text.primary}
+                                  >
+                                    REFUND DETAILS
+                                  </AppText>
+
+                                  <AppText
+                                    variant="caption"
+                                    color={colors.text.secondary}
+                                  >
+                                    REFUND STATUS
+                                  </AppText>
+                                  <AppText
+                                    variant="body"
+                                    color={colors.text.primary}
+                                  >
+                                    {formatRefundStatus(refund.refund_status)}
+                                  </AppText>
+
+                                  <AppText
+                                    variant="caption"
+                                    color={colors.text.secondary}
+                                  >
+                                    REFUND AMOUNT
+                                  </AppText>
+                                  <AppText
+                                    variant="body"
+                                    color={colors.text.primary}
+                                  >
+                                    {formatMoney(
+                                      Number(refund.refund_amount),
+                                      refund.currency,
+                                    )}
+                                  </AppText>
+
+                                  <AppText
+                                    variant="caption"
+                                    color={colors.text.secondary}
+                                  >
+                                    REFUND REQUESTED
+                                  </AppText>
+                                  <AppText
+                                    variant="body"
+                                    color={colors.text.primary}
+                                  >
+                                    {formatDate(refund.created_at)}
+                                  </AppText>
+
+                                  {refund.provider_reference ? (
+                                    <>
+                                      <AppText
+                                        variant="caption"
+                                        color={colors.text.secondary}
+                                      >
+                                        REFUND REFERENCE
+                                      </AppText>
+                                      <AppText
+                                        variant="body"
+                                        color={colors.text.primary}
+                                      >
+                                        {refund.provider_reference}
+                                      </AppText>
+                                    </>
+                                  ) : null}
+                                </View>
+                              );
+                            })()}
+
                             {payment.status === 'successful' && payment.paid_at ? (
                               <Button
                                 variant="primary"
@@ -1664,6 +1971,104 @@ export default function SessionsScreen() {
                         )
                       ) : null}
 
+                      {booking.status === 'cancelled' &&
+                      activeTab === 'History' ? (
+                        (() => {
+                          const cancellation = cancellationsByBooking.get(booking.id);
+                          const refund = refundsByBooking.get(booking.id);
+
+                          return (
+                            <View
+                              style={{
+                                padding: spacing.md,
+                                borderRadius: 12,
+                                borderWidth: 1,
+                                borderColor: colors.border.default,
+                                backgroundColor: colors.background.primary,
+                                gap: spacing.sm,
+                              }}
+                            >
+                              <AppText variant="label" color={colors.text.primary}>
+                                REFUND DETAILS
+                              </AppText>
+
+                              {cancellation?.refund_eligible ? (
+                                <>
+                                  <View style={{ gap: spacing.xs }}>
+                                    <AppText variant="caption" color={colors.text.secondary}>
+                                      ELIGIBLE REFUND
+                                    </AppText>
+                                    <AppText variant="h3" color={colors.brand.red}>
+                                      {formatMoney(
+                                        Number(cancellation.eligible_refund_amount),
+                                        cancellation.currency,
+                                      )}
+                                    </AppText>
+                                    <AppText variant="caption" color={colors.text.secondary}>
+                                      {Number(cancellation.refund_percentage)}% of the original payment
+                                    </AppText>
+                                  </View>
+
+                                  {refund ? (
+                                    <View style={{ gap: spacing.xs }}>
+                                      <AppText variant="caption" color={colors.text.secondary}>
+                                        REFUND REQUEST STATUS
+                                      </AppText>
+                                      <AppText variant="body" color={colors.text.primary}>
+                                        {formatRefundStatus(refund.refund_status)}
+                                      </AppText>
+                                      {refund.provider_reference ? (
+                                        <AppText variant="caption" color={colors.text.secondary}>
+                                          Reference: {refund.provider_reference}
+                                        </AppText>
+                                      ) : null}
+                                    </View>
+                                  ) : cancellation.payment_id ? (
+                                    refundHistoryStatus === 'available' ? (
+                                      <Button
+                                        fullWidth
+                                        variant="outline"
+                                        disabled={submittingRefundBookingId !== null}
+                                        onPress={() =>
+                                          openRefundRequest(booking, cancellation)
+                                        }
+                                      >
+                                        Request refund
+                                      </Button>
+                                    ) : (
+                                      <AppText
+                                        variant="caption"
+                                        color={colors.text.secondary}
+                                      >
+                                        {refundHistoryStatus === 'loading'
+                                          ? 'Checking existing refund requests...'
+                                          : 'We couldn’t verify existing refund requests. Please refresh before requesting a refund.'}
+                                      </AppText>
+                                    )
+                                  ) : (
+                                    <AppText variant="caption" color={colors.text.secondary}>
+                                      No eligible successful payment was recorded for this booking.
+                                    </AppText>
+                                  )}
+
+                                  <AppText variant="caption" color={colors.text.secondary}>
+                                    A request is subject to review. Submitting it does not mean the refund has been processed.
+                                  </AppText>
+                                </>
+                              ) : cancellation ? (
+                                <AppText variant="body" color={colors.text.secondary}>
+                                  No refund is eligible under the recorded cancellation policy.
+                                </AppText>
+                              ) : (
+                                <AppText variant="body" color={colors.text.secondary}>
+                                  Refund eligibility information is not currently available. Please refresh and try again.
+                                </AppText>
+                              )}
+                            </View>
+                          );
+                        })()
+                      ) : null}
+
                       {canManageBooking ? (
                         <View
                           style={{
@@ -1864,6 +2269,125 @@ export default function SessionsScreen() {
               onPress={closeCancellationModal}
             >
               Keep booking
+            </Button>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={refundRequestBooking !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={closeRefundRequest}
+      >
+        <View
+          style={{
+            flex: 1,
+            justifyContent: 'flex-end',
+            backgroundColor: 'rgba(0,0,0,0.55)',
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: colors.background.primary,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: spacing.lg,
+              paddingBottom: spacing.xxl,
+              gap: spacing.lg,
+            }}
+          >
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="h2" color={colors.text.primary}>
+                Request a refund
+              </AppText>
+              <AppText variant="body" color={colors.text.secondary}>
+                Tell us why you are requesting a refund for this cancelled session.
+              </AppText>
+              {refundRequestBooking && refundRequestCancellation ? (
+                <>
+                  <AppText variant="caption" color={colors.text.secondary}>
+                    {formatDate(refundRequestBooking.scheduled_start)} ·{' '}
+                    {formatTime(refundRequestBooking.scheduled_start)}
+                  </AppText>
+                  <AppText variant="h3" color={colors.brand.red}>
+                    {formatMoney(
+                      Number(refundRequestCancellation.eligible_refund_amount),
+                      refundRequestCancellation.currency,
+                    )}
+                  </AppText>
+                  <AppText variant="caption" color={colors.text.secondary}>
+                    {Number(refundRequestCancellation.refund_percentage)}% eligible refund
+                  </AppText>
+                </>
+              ) : null}
+            </View>
+
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="body" color={colors.text.primary}>
+                Reason for refund request *
+              </AppText>
+              <TextInput
+                value={refundReason}
+                onChangeText={setRefundReason}
+                editable={submittingRefundBookingId === null}
+                placeholder="Explain why you are requesting a refund..."
+                placeholderTextColor={colors.text.secondary}
+                multiline
+                maxLength={500}
+                textAlignVertical="top"
+                accessibilityLabel="Reason for refund request"
+                style={{
+                  minHeight: 120,
+                  padding: spacing.md,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.border.default,
+                  color: colors.text.primary,
+                  backgroundColor: colors.background.secondary,
+                  fontSize: 15,
+                  lineHeight: 22,
+                }}
+              />
+              <AppText
+                variant="caption"
+                color={colors.text.secondary}
+                style={{ textAlign: 'right' }}
+              >
+                {refundReason.length}/500
+              </AppText>
+            </View>
+
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="label" color={colors.text.primary}>
+                IMPORTANT
+              </AppText>
+              <AppText variant="caption" color={colors.text.secondary}>
+                Your request will be submitted for review. It does not initiate a Paystack refund or guarantee that money has been returned.
+              </AppText>
+            </View>
+
+            <Button
+              variant="primary"
+              fullWidth
+              loading={submittingRefundBookingId === refundRequestBooking?.id}
+              disabled={
+                !refundReason.trim() ||
+                refundReason.trim().length > 500 ||
+                submittingRefundBookingId !== null
+              }
+              onPress={() => void handleSubmitRefundRequest()}
+            >
+              Submit refund request
+            </Button>
+
+            <Button
+              variant="ghost"
+              fullWidth
+              disabled={submittingRefundBookingId !== null}
+              onPress={closeRefundRequest}
+            >
+              Cancel
             </Button>
           </View>
         </View>

@@ -228,11 +228,18 @@ function getNotificationCopy(
           "We couldn't complete your refund. Please contact support if you need assistance.",
       };
 
-    case "refund_rejected":
+    case "refund_rejected": {
+      const reviewReason = typeof payload.review_reason === "string"
+        ? payload.review_reason.trim()
+        : "";
+
       return {
         title: "Refund request declined",
-        body: "Your refund request has been declined.",
+        body: reviewReason
+          ? `Your refund request has been declined. Reason: ${reviewReason}`
+          : "Your refund request has been declined.",
       };
+    }
 
     case "refund_reversed":
       return {

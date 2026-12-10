@@ -221,6 +221,8 @@ export default function ScheduleScreen() {
   const [cancellationComments, setCancellationComments] = useState('');
   const [cancellingBookingId, setCancellingBookingId] = useState<string | null>(null);
 
+
+
   const [expandedSessionNoteBookingId, setExpandedSessionNoteBookingId] = useState<
     string | null
   >(null);
@@ -1013,6 +1015,7 @@ export default function ScheduleScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+
         {/* Header */}
         {/* <View
           style={{
@@ -1433,6 +1436,7 @@ export default function ScheduleScreen() {
                 .join(' ')
                 .trim();
 
+
               const canCancel =
                 booking.status === 'confirmed' &&
                 new Date(booking.scheduled_start).getTime() > now.getTime();
@@ -1655,6 +1659,171 @@ export default function ScheduleScreen() {
           </AppText>
         </View>
       </ScrollView>
+
+
+      {/* TRAINER CANCELLATION BOTTOM SHEET */}
+      <BottomSheet
+        visible={Boolean(cancellationBooking)}
+        onClose={closeTrainerCancellation}
+        closeDisabled={cancellingBookingId !== null}
+        title="Cancel session?"
+        subtitle="Please tell us why you need to cancel this session."
+        maxHeight="90%"
+        footer={
+          <View style={{ flexDirection: 'row', gap: spacing.md }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="ghost"
+                fullWidth
+                disabled={cancellingBookingId !== null}
+                onPress={closeTrainerCancellation}
+              >
+                Keep session
+              </Button>
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="primary"
+                fullWidth
+                loading={cancellingBookingId === cancellationBooking?.id}
+                disabled={
+                  !cancellationReason ||
+                  cancellingBookingId !== null
+                }
+                onPress={() => void submitTrainerCancellation()}
+              >
+                Confirm cancellation
+              </Button>
+            </View>
+          </View>
+        }
+      >
+        {cancellationBooking ? (
+          <View
+            style={{
+              padding: spacing.md,
+              borderRadius: 12,
+              backgroundColor: colors.background.secondary,
+              gap: spacing.xs,
+            }}
+          >
+            <AppText variant="label" color={colors.text.primary}>
+              BOOKING DETAILS
+            </AppText>
+            <AppText variant="body" color={colors.text.primary}>
+              {new Date(
+                cancellationBooking.scheduled_start,
+              ).toLocaleString()}
+            </AppText>
+          </View>
+        ) : null}
+
+        <View style={{ gap: spacing.sm }}>
+          <AppText variant="label" color={colors.text.primary}>
+            REASON FOR CANCELLATION *
+          </AppText>
+
+          {TRAINER_CANCELLATION_REASONS.map((reason) => {
+            const selected = cancellationReason === reason.value;
+
+            return (
+              <Pressable
+                key={reason.value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                disabled={cancellingBookingId !== null}
+                onPress={() => setCancellationReason(reason.value)}
+                style={{
+                  padding: spacing.md,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: selected
+                    ? colors.brand.red
+                    : colors.border.default,
+                  backgroundColor: selected
+                    ? colors.background.secondary
+                    : 'transparent',
+                  gap: spacing.xs,
+                }}
+              >
+                <AppText
+                  variant="body"
+                  color={
+                    selected
+                      ? colors.brand.red
+                      : colors.text.primary
+                  }
+                >
+                  {reason.label}
+                </AppText>
+
+                <AppText
+                  variant="caption"
+                  color={colors.text.secondary}
+                >
+                  {reason.description}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={{ gap: spacing.xs }}>
+          <AppText variant="label" color={colors.text.primary}>
+            Additional comments (optional)
+          </AppText>
+
+          <TextInput
+            value={cancellationComments}
+            onChangeText={setCancellationComments}
+            editable={cancellingBookingId === null}
+            placeholder="Tell us more about the cancellation..."
+            placeholderTextColor={colors.text.secondary}
+            multiline
+            maxLength={1000}
+            textAlignVertical="top"
+            accessibilityLabel="Cancellation comments"
+            style={{
+              minHeight: 110,
+              borderWidth: 1,
+              borderColor: colors.border.default,
+              borderRadius: 12,
+              padding: spacing.md,
+              color: colors.text.primary,
+              backgroundColor: colors.background.secondary,
+              fontSize: 14,
+              lineHeight: 22,
+            }}
+          />
+
+          <AppText
+            variant="caption"
+            color={colors.text.secondary}
+            style={{ textAlign: 'right' }}
+          >
+            {cancellationComments.length}/1000
+          </AppText>
+        </View>
+
+        <View
+          style={{
+            padding: spacing.md,
+            borderRadius: 12,
+            backgroundColor: colors.background.secondary,
+            gap: spacing.xs,
+          }}
+        >
+          <AppText variant="label" color={colors.text.primary}>
+            IMPORTANT
+          </AppText>
+          <AppText variant="caption" color={colors.text.secondary}>
+            Cancelling this session does not mean a refund has already
+            been processed. Any applicable refund is subject to the
+            cancellation policy and the separate refund process.
+          </AppText>
+        </View>
+      </BottomSheet>
 
       {/* Private trainer session notes */}
       <BottomSheet

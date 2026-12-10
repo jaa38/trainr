@@ -1166,6 +1166,25 @@ export default function HomeTabScreen() {
           <ArrowRight size={19} color={colors.brand.red} />
         </Pressable>
 
+        {__DEV__ && user?.id === 'a7ef1912-24ed-473f-8b27-dca5045c6a4d' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open refund reviewer test"
+            onPress={() => router.push('/(tabs)/refund-review-test')}
+            style={{
+              marginTop: spacing.lg,
+              padding: spacing.md,
+              borderWidth: 1,
+              borderColor: colors.brand.red,
+              borderRadius: 12,
+            }}
+          >
+            <AppText variant="button" color={colors.brand.red}>
+              Development: Refund Reviewer Test
+            </AppText>
+          </Pressable>
+        ) : null}
+
         {/* ============================================================ */}
         {/* Sign Off Section */}
         {/* ============================================================ */}
