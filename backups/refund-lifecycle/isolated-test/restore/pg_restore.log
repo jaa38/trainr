@@ -1,0 +1,11 @@
+pg_restore: connecting to database for restore
+pg_restore: creating SCHEMA "auth"
+pg_restore: creating EXTENSION "pg_cron"
+pg_restore: while PROCESSING TOC:
+pg_restore: from TOC entry 7; 3079 26395 EXTENSION pg_cron (no owner)
+pg_restore: error: could not execute query: ERROR:  extension "pg_cron" is not available
+DETAIL:  Could not open extension control file "/opt/homebrew/share/postgresql@17/extension/pg_cron.control": No such file or directory.
+HINT:  The extension must first be installed on the system where PostgreSQL is running.
+Command was: CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
+
+

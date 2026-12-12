@@ -1,0 +1,5 @@
+431; 1259 26379 TABLE public booking_notification_event_sequences postgres
+6572; 0 26379 TABLE DATA public booking_notification_event_sequences postgres
+5623; 2606 26386 CONSTRAINT public booking_notification_event_sequences booking_notification_event_sequences_pkey postgres
+6008; 2606 26387 FK CONSTRAINT public booking_notification_event_sequences booking_notification_event_sequences_booking_id_fkey postgres
+6371; 0 26379 ROW SECURITY public booking_notification_event_sequences postgres

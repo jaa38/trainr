@@ -87,8 +87,54 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Duplicate active legacy requests found; manual reconciliation required.';
   END IF;
+  -- Validate legacy values against the new refund_requests constraints.
+  IF EXISTS (
+    SELECT 1
+    FROM public.payment_refunds
+    WHERE refund_reason IS NULL
+       OR pg_catalog.char_length(pg_catalog.btrim(refund_reason))
+          NOT BETWEEN 1 AND 500
+       OR original_amount IS NULL
+       OR original_amount <= 0
+       OR refund_amount IS NULL
+       OR refund_amount <= 0
+       OR refund_amount > original_amount
+       OR refund_percentage IS NULL
+       OR refund_percentage <= 0
+       OR refund_percentage > 100
+       OR currency IS NULL
+       OR currency !~ '^[A-Z]{3}$'
+       OR status_version IS NULL
+       OR status_version < 1
+       OR idempotency_key IS NULL
+       OR initiated_by IS NULL
+       OR cancellation_id IS NULL
+       OR booking_id IS NULL
+       OR payment_id IS NULL
+  ) THEN
+    RAISE EXCEPTION
+      'Legacy refund data violates refund request constraints; manual reconciliation required.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.refund_reviews
+    WHERE decision IS NULL
+       OR decision NOT IN ('approved', 'rejected')
+  ) THEN
+    RAISE EXCEPTION
+      'Unexpected legacy refund review decision; manual reconciliation required.';
+  END IF;
+
 END;
 $migration_preflight$;
+
+-- Preserve the original financial audit count for post-backfill validation.
+CREATE TEMP TABLE trainr_refund_audit_baseline
+ON COMMIT DROP
+AS
+SELECT count(*)::bigint AS row_count
+FROM public.refund_audit_logs;
 
 -- A request is a user's submission. Its decision status is intentionally
 -- separate from the status of any eventual financial refund.
@@ -351,6 +397,32 @@ CREATE UNIQUE INDEX refund_requests_one_active_per_payment
 ALTER TABLE public.refund_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.refund_request_audit_logs ENABLE ROW LEVEL SECURITY;
 
+-- Private reviewer authorization helper.
+-- Authenticated callers can check only their own reviewer status.
+CREATE OR REPLACE FUNCTION public.is_active_refund_reviewer()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.refund_reviewers AS reviewer
+    WHERE reviewer.user_id = (SELECT auth.uid())
+      AND reviewer.is_active IS TRUE
+  );
+$function$;
+
+ALTER FUNCTION public.is_active_refund_reviewer()
+  OWNER TO postgres;
+
+REVOKE ALL ON FUNCTION public.is_active_refund_reviewer()
+  FROM PUBLIC, anon, service_role;
+
+GRANT EXECUTE ON FUNCTION public.is_active_refund_reviewer()
+  TO authenticated;
+
 CREATE POLICY refund_requests_read_booking_participants
   ON public.refund_requests
   FOR SELECT
@@ -367,28 +439,62 @@ CREATE POLICY refund_requests_read_booking_participants
     )
   );
 
+-- Narrow legacy refund-review visibility without granting
+-- reviewers direct SELECT access to payment_refunds.
+CREATE OR REPLACE FUNCTION public.can_read_legacy_refund_review(
+  p_refund_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.payment_refunds AS legacy_refund
+    JOIN public.trainer_bookings AS booking
+      ON booking.id = legacy_refund.booking_id
+    WHERE legacy_refund.id = p_refund_id
+      AND legacy_refund.legacy_request_only IS TRUE
+      AND (
+        booking.gym_goer_id = (SELECT auth.uid())
+        OR booking.trainer_id = (SELECT auth.uid())
+        OR (SELECT public.is_active_refund_reviewer())
+      )
+  );
+$function$;
+
+ALTER FUNCTION public.can_read_legacy_refund_review(uuid)
+  OWNER TO postgres;
+
+REVOKE ALL ON FUNCTION public.can_read_legacy_refund_review(uuid)
+  FROM PUBLIC, anon, service_role;
+
+GRANT EXECUTE ON FUNCTION public.can_read_legacy_refund_review(uuid)
+  TO authenticated;
+
 CREATE POLICY refund_requests_read_active_reviewers
   ON public.refund_requests
   FOR SELECT
   TO authenticated
   USING (
-    EXISTS (
-      SELECT 1 FROM public.refund_reviewers reviewer
-      WHERE reviewer.user_id = (SELECT auth.uid())
-        AND reviewer.is_active = true
-    )
+    (SELECT public.is_active_refund_reviewer())
   );
 
 REVOKE ALL ON TABLE public.refund_requests FROM anon, authenticated;
 GRANT SELECT ON TABLE public.refund_requests TO authenticated;
 GRANT ALL ON TABLE public.refund_requests TO service_role;
 
-REVOKE ALL ON TABLE public.refund_request_audit_logs FROM anon, authenticated;
-GRANT ALL ON TABLE public.refund_request_audit_logs TO service_role;
+REVOKE ALL ON TABLE public.refund_request_audit_logs
+  FROM PUBLIC, anon, authenticated, service_role;
 
 -- Keep review decisions non-writable by clients. The reviewer RPC migration
 -- will own the controlled insert path.
-REVOKE ALL ON TABLE public.refund_reviews FROM anon, authenticated;
+ALTER TABLE public.refund_reviews ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.refund_reviews
+  FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.refund_reviews TO authenticated, service_role;
 
 CREATE POLICY refund_reviews_read_related_participants_or_reviewers
@@ -396,36 +502,23 @@ CREATE POLICY refund_reviews_read_related_participants_or_reviewers
   FOR SELECT
   TO authenticated
   USING (
-    EXISTS (
+    -- Reviewers are authorized independently of booking-table RLS.
+    (SELECT public.is_active_refund_reviewer())
+    OR EXISTS (
       SELECT 1
-      FROM public.refund_requests request
-      JOIN public.trainer_bookings booking ON booking.id = request.booking_id
+      FROM public.refund_requests AS request
+      JOIN public.trainer_bookings AS booking
+        ON booking.id = request.booking_id
       WHERE request.id = refund_reviews.request_id
         AND (
           booking.gym_goer_id = (SELECT auth.uid())
           OR booking.trainer_id = (SELECT auth.uid())
-          OR EXISTS (
-            SELECT 1 FROM public.refund_reviewers reviewer
-            WHERE reviewer.user_id = (SELECT auth.uid())
-              AND reviewer.is_active = true
-          )
         )
     )
-    OR EXISTS (
-      SELECT 1
-      FROM public.payment_refunds legacy_refund
-      JOIN public.trainer_bookings booking ON booking.id = legacy_refund.booking_id
-      WHERE legacy_refund.id = refund_reviews.refund_id
-        AND legacy_refund.legacy_request_only = true
-        AND (
-          booking.gym_goer_id = (SELECT auth.uid())
-          OR booking.trainer_id = (SELECT auth.uid())
-          OR EXISTS (
-            SELECT 1 FROM public.refund_reviewers reviewer
-            WHERE reviewer.user_id = (SELECT auth.uid())
-              AND reviewer.is_active = true
-          )
-        )
+    OR (
+      SELECT public.can_read_legacy_refund_review(
+        refund_reviews.refund_id
+      )
     )
   );
 
@@ -451,7 +544,9 @@ BEGIN
   SELECT count(*) INTO v_linked_review_count
   FROM public.refund_reviews
   WHERE request_id IS NOT NULL;
-  SELECT count(*) INTO v_financial_audit_count FROM public.refund_audit_logs;
+  SELECT row_count
+  INTO v_financial_audit_count
+  FROM pg_temp.trainr_refund_audit_baseline;
   SELECT
     (SELECT count(*) FROM public.refund_requests)
     + (SELECT count(*) FROM public.refund_reviews WHERE request_id IS NOT NULL)
@@ -517,10 +612,10 @@ COMMENT ON TABLE public.refund_request_audit_logs IS
   'Append-only audit history for refund request creation, review decisions, resubmission and financial-refund linkage.';
 
 
--- FOUNDATION ONLY: this replaces the legacy submission RPC with a
--- request-only contract. Do not apply until the missing reviewer RPC,
--- financial-row validation/creation, and notification-trigger changes have
--- been implemented and reviewed in the same migration.
+-- Refund request submission RPC.
+-- Creates a request only; financial refund creation occurs after
+-- an authorised reviewer approves the request.
+-- Provider execution is handled by a separate integration workflow.
 DROP FUNCTION public.initiate_booking_refund(uuid, text);
 
 CREATE FUNCTION public.initiate_booking_refund(
@@ -779,6 +874,9 @@ BEGIN
   RETURN v_request_id;
 END;
 $function$;
+
+ALTER FUNCTION public.initiate_booking_refund(uuid, text, uuid)
+  OWNER TO postgres;
 
 REVOKE ALL ON FUNCTION public.initiate_booking_refund(uuid, text, uuid)
   FROM PUBLIC, anon, authenticated;
@@ -1222,6 +1320,9 @@ BEGIN
 END;
 $function$;
 
+ALTER FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
+  OWNER TO postgres;
+
 REVOKE ALL ON FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
@@ -1274,6 +1375,235 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Refund request update guard trigger is missing.';
   END IF;
+  -- Verify reviewer helper ownership and security mode.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'is_active_refund_reviewer'
+      AND p.pronargs = 0
+      AND p.prosecdef IS TRUE
+      AND pg_get_userbyid(p.proowner) = 'postgres'
+      AND p.proconfig @> ARRAY['search_path=""']
+  ) THEN
+    RAISE EXCEPTION
+      'Reviewer authorization helper is missing or incorrectly secured.';
+  END IF;
+
+  IF NOT has_function_privilege(
+    'authenticated',
+    'public.is_active_refund_reviewer()',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'Authenticated users cannot execute the reviewer authorization helper.';
+  END IF;
+
+  IF has_function_privilege(
+    'anon',
+    'public.is_active_refund_reviewer()',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'service_role',
+    'public.is_active_refund_reviewer()',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'Anonymous users must not execute the reviewer authorization helper.';
+  END IF;
+
+  IF has_table_privilege(
+    'authenticated',
+    'public.refund_reviewers',
+    'SELECT'
+  ) THEN
+    RAISE EXCEPTION
+      'Authenticated users must not have direct SELECT access to the reviewer registry.';
+  END IF;
+
+  -- Verify legacy review visibility helper ownership and security.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'can_read_legacy_refund_review'
+      AND p.pronargs = 1
+      AND p.proargtypes[0] = 'uuid'::regtype
+      AND p.prosecdef IS TRUE
+      AND pg_get_userbyid(p.proowner) = 'postgres'
+      AND p.proconfig @> ARRAY['search_path=""']
+  ) THEN
+    RAISE EXCEPTION
+      'Legacy refund-review visibility helper is missing or incorrectly secured.';
+  END IF;
+
+  IF NOT has_function_privilege(
+    'authenticated',
+    'public.can_read_legacy_refund_review(uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'Authenticated users cannot execute the legacy review visibility helper.';
+  END IF;
+
+  IF has_function_privilege(
+    'anon',
+    'public.can_read_legacy_refund_review(uuid)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'service_role',
+    'public.can_read_legacy_refund_review(uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'Anonymous users must not execute the legacy review visibility helper.';
+  END IF;
+
+  -- Verify refund review RLS and client privilege boundaries.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_class AS c
+    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'refund_reviews'
+      AND c.relrowsecurity IS TRUE
+  ) THEN
+    RAISE EXCEPTION
+      'Row-level security is not enabled on refund_reviews.';
+  END IF;
+
+  IF NOT has_table_privilege(
+    'authenticated',
+    'public.refund_reviews',
+    'SELECT'
+  ) THEN
+    RAISE EXCEPTION
+      'Authenticated users cannot read permitted refund review records.';
+  END IF;
+
+  IF has_table_privilege(
+    'authenticated',
+    'public.refund_reviews',
+    'INSERT'
+  ) OR has_table_privilege(
+    'authenticated',
+    'public.refund_reviews',
+    'UPDATE'
+  ) OR has_table_privilege(
+    'authenticated',
+    'public.refund_reviews',
+    'DELETE'
+  ) THEN
+    RAISE EXCEPTION
+      'Authenticated users must not directly mutate refund review records.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'refund_reviews'
+      AND policyname = 'refund_reviews_read_related_participants_or_reviewers'
+      AND cmd = 'SELECT'
+      AND 'authenticated' = ANY(roles)
+      AND qual ILIKE '%is_active_refund_reviewer%'
+      AND qual ILIKE '%can_read_legacy_refund_review%'
+  ) THEN
+    RAISE EXCEPTION
+      'Refund review SELECT policy has incorrect roles or visibility conditions.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'refund_reviews'
+      AND policyname = 'refund_reviews_read_related_participants_or_reviewers'
+      AND qual ILIKE '%is_active_refund_reviewer%'
+  ) THEN
+    RAISE EXCEPTION
+      'Refund review RLS policy does not directly check active reviewer authorization.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'refund_reviews'
+      AND qual ILIKE '%can_read_legacy_refund_review%'
+  ) THEN
+    RAISE EXCEPTION
+      'Refund review RLS policy does not use the legacy visibility helper.';
+  END IF;
+
+  -- Verify request submission RPC security.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'initiate_booking_refund'
+      AND p.pronargs = 3
+      AND p.prosecdef IS TRUE
+      AND pg_get_userbyid(p.proowner) = 'postgres'
+      AND p.proconfig @> ARRAY['search_path=""']
+  ) THEN
+    RAISE EXCEPTION
+      'Refund request submission RPC is missing or incorrectly secured.';
+  END IF;
+
+  IF NOT has_function_privilege(
+    'authenticated',
+    'public.initiate_booking_refund(uuid,text,uuid)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'anon',
+    'public.initiate_booking_refund(uuid,text,uuid)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'service_role',
+    'public.initiate_booking_refund(uuid,text,uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'Refund request submission RPC has incorrect execution privileges.';
+  END IF;
+
+  -- Verify reviewer decision RPC security.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc AS p
+    JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'review_booking_refund_request'
+      AND p.pronargs = 4
+      AND p.prosecdef IS TRUE
+      AND pg_get_userbyid(p.proowner) = 'postgres'
+      AND p.proconfig @> ARRAY['search_path=""']
+  ) THEN
+    RAISE EXCEPTION
+      'Refund reviewer decision RPC is missing or incorrectly secured.';
+  END IF;
+
+  IF NOT has_function_privilege(
+    'authenticated',
+    'public.review_booking_refund_request(uuid,text,text,integer)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'anon',
+    'public.review_booking_refund_request(uuid,text,text,integer)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'service_role',
+    'public.review_booking_refund_request(uuid,text,text,integer)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION
+      'Refund reviewer decision RPC has incorrect execution privileges.';
+  END IF;
+
 END;
 $final_assertions$;
 

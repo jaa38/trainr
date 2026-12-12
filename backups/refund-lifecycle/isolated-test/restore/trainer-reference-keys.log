@@ -1,0 +1,4 @@
+pg_restore: connecting to database for restore
+pg_restore: creating CONSTRAINT "public.trainer_profiles trainer_profiles_pkey"
+pg_restore: creating CONSTRAINT "public.trainer_session_rates trainer_session_rates_id_trainer_unique"
+pg_restore: creating CONSTRAINT "public.trainer_session_rates trainer_session_rates_pkey"

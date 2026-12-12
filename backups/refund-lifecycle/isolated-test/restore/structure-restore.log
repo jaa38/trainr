@@ -1,0 +1,35 @@
+pg_restore: connecting to database for restore
+pg_restore: creating CONSTRAINT "public.booking_cancellations booking_cancellations_booking_id_key"
+pg_restore: creating CONSTRAINT "public.booking_cancellations booking_cancellations_id_booking_unique"
+pg_restore: creating CONSTRAINT "public.booking_cancellations booking_cancellations_pkey"
+pg_restore: creating CONSTRAINT "public.booking_payments booking_payments_id_booking_unique"
+pg_restore: creating CONSTRAINT "public.booking_payments booking_payments_pkey"
+pg_restore: creating CONSTRAINT "public.booking_payments booking_payments_provider_reference_key"
+pg_restore: creating CONSTRAINT "public.cancellation_policies cancellation_policies_pkey"
+pg_restore: creating CONSTRAINT "public.cancellation_policies cancellation_policies_version_unique"
+pg_restore: creating CONSTRAINT "public.cancellation_policy_rules cancellation_policy_rules_pkey"
+pg_restore: creating CONSTRAINT "public.cancellation_policy_rules cancellation_policy_rules_window_unique"
+pg_restore: creating CONSTRAINT "public.notification_outbox notification_outbox_idempotency_key_key"
+pg_restore: creating CONSTRAINT "public.notification_outbox notification_outbox_pkey"
+pg_restore: creating CONSTRAINT "public.notifications notifications_outbox_id_key"
+pg_restore: creating CONSTRAINT "public.notifications notifications_pkey"
+pg_restore: creating CONSTRAINT "public.payment_refunds payment_refunds_cancellation_id_key"
+pg_restore: creating CONSTRAINT "public.payment_refunds payment_refunds_idempotency_key_key"
+pg_restore: creating CONSTRAINT "public.payment_refunds payment_refunds_one_per_payment"
+pg_restore: creating CONSTRAINT "public.payment_refunds payment_refunds_pkey"
+pg_restore: creating CONSTRAINT "public.payment_refunds payment_refunds_provider_reference_key"
+pg_restore: creating CONSTRAINT "public.profiles profiles_pkey"
+pg_restore: creating CONSTRAINT "public.refund_audit_logs refund_audit_logs_pkey"
+pg_restore: creating CONSTRAINT "public.refund_reviewers refund_reviewers_pkey"
+pg_restore: creating CONSTRAINT "public.refund_reviews refund_reviews_pkey"
+pg_restore: creating CONSTRAINT "public.refund_reviews refund_reviews_refund_id_key"
+pg_restore: creating CONSTRAINT "public.trainer_bookings trainer_bookings_id_gym_goer_unique"
+pg_restore: creating CONSTRAINT "public.trainer_bookings trainer_bookings_no_overlapping_active_sessions"
+pg_restore: while PROCESSING TOC:
+pg_restore: from TOC entry 5526; 2606 18719 CONSTRAINT trainer_bookings trainer_bookings_no_overlapping_active_sessions postgres
+pg_restore: error: could not execute query: ERROR:  data type uuid has no default operator class for access method "gist"
+HINT:  You must specify an operator class for the index or define a default operator class for the data type.
+Command was: ALTER TABLE ONLY public.trainer_bookings
+    ADD CONSTRAINT trainer_bookings_no_overlapping_active_sessions EXCLUDE USING gist (trainer_id WITH =, tstzrange(scheduled_start, scheduled_end, '[)'::text) WITH &&) WHERE ((status = ANY (ARRAY['pending'::text, 'confirmed'::text])));
+
+

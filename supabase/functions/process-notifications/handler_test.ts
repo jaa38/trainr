@@ -2244,6 +2244,142 @@ for (const refundCase of refundNotificationCases) {
 }
 
 Deno.test(
+  "preserves refund request identifiers in refund_initiated notifications",
+  async () => {
+    const requestId = "77777777-7777-4777-8777-777777777777";
+
+    const requestPayload = {
+      refund_id: requestId,
+      refund_request_id: requestId,
+      payment_refund_id: null,
+      cancellation_id: testRefundPayload.cancellation_id,
+      booking_id: testRefundPayload.booking_id,
+      payment_id: testRefundPayload.payment_id,
+      refund_amount: 25000,
+      currency: "NGN",
+      request_status: "awaiting_review",
+      refund_status: null,
+      status_version: 1,
+      provider_reference: null,
+    };
+
+    const { dependencies, historyWrites, fetchCalls } = createDependencies({
+      notifications: [
+        createNotification({
+          event_type: "refund_initiated",
+          entity_type: "booking",
+          entity_id: testRefundPayload.booking_id,
+          payload: requestPayload,
+        }),
+      ],
+      tokens: [
+        {
+          id: "refund-request-token",
+          expo_push_token: "ExponentPushToken[refund-request-device]",
+        },
+      ],
+    });
+
+    const response = await handleNotificationWorkerRequest(
+      createRequest(),
+      dependencies,
+    );
+
+    assertEquals(response.status, 200);
+
+    const result = await response.json();
+    assertEquals(result.claimed, 1);
+    assertEquals(result.sent, 1);
+    assertEquals(result.failed, 0);
+    assertEquals(historyWrites.length, 1);
+    assertEquals(fetchCalls.length, 1);
+
+    const messages = fetchCalls[0].messages as Record<string, unknown>[];
+    const data = messages[0].data as Record<string, unknown>;
+    const payload = data.payload as Record<string, unknown>;
+
+    assertEquals(data.eventType, "refund_initiated");
+    assertEquals(payload.refund_id, requestId);
+    assertEquals(payload.refund_request_id, requestId);
+    assertEquals(payload.payment_refund_id, null);
+    assertEquals(payload.request_status, "awaiting_review");
+    assertEquals(payload.refund_status, null);
+    assertEquals(payload.status_version, 1);
+    assertEquals(payload.currency, "NGN");
+  },
+);
+
+Deno.test(
+  "preserves financial refund identifiers in refund_awaiting_integration notifications",
+  async () => {
+    const requestId = "77777777-7777-4777-8777-777777777777";
+    const financialRefundId = "88888888-8888-4888-8888-888888888888";
+    const providerReference = "trainr_refund_88888888888848888888888888888888";
+
+    const financialRefundPayload = {
+      refund_id: financialRefundId,
+      refund_request_id: requestId,
+      payment_refund_id: financialRefundId,
+      cancellation_id: testRefundPayload.cancellation_id,
+      booking_id: testRefundPayload.booking_id,
+      payment_id: testRefundPayload.payment_id,
+      refund_amount: 25000,
+      original_amount: 50000,
+      currency: "NGN",
+      request_status: "approved",
+      refund_status: "awaiting_integration",
+      status_version: 1,
+      provider_reference: providerReference,
+    };
+
+    const { dependencies, historyWrites, fetchCalls } = createDependencies({
+      notifications: [
+        createNotification({
+          event_type: "refund_awaiting_integration",
+          entity_type: "booking",
+          entity_id: testRefundPayload.booking_id,
+          payload: financialRefundPayload,
+        }),
+      ],
+      tokens: [
+        {
+          id: "financial-refund-token",
+          expo_push_token: "ExponentPushToken[financial-refund-device]",
+        },
+      ],
+    });
+
+    const response = await handleNotificationWorkerRequest(
+      createRequest(),
+      dependencies,
+    );
+
+    assertEquals(response.status, 200);
+
+    const result = await response.json();
+    assertEquals(result.claimed, 1);
+    assertEquals(result.sent, 1);
+    assertEquals(result.failed, 0);
+    assertEquals(historyWrites.length, 1);
+    assertEquals(fetchCalls.length, 1);
+
+    const messages = fetchCalls[0].messages as Record<string, unknown>[];
+    const data = messages[0].data as Record<string, unknown>;
+    const payload = data.payload as Record<string, unknown>;
+
+    assertEquals(data.eventType, "refund_awaiting_integration");
+    assertEquals(payload.refund_id, financialRefundId);
+    assertEquals(payload.refund_request_id, requestId);
+    assertEquals(payload.payment_refund_id, financialRefundId);
+    assertEquals(payload.request_status, "approved");
+    assertEquals(payload.refund_status, "awaiting_integration");
+    assertEquals(payload.provider_reference, providerReference);
+    assertEquals(payload.status_version, 1);
+    assertEquals(payload.currency, "NGN");
+  },
+);
+
+Deno.test(
   "refund notifications preserve in-app history when booking updates are disabled",
   async () => {
     const {

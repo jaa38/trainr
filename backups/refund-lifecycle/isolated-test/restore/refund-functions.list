@@ -1,0 +1,25 @@
+;
+; Archive created at 2026-12-11 09:41:52 WAT
+;     dbname: postgres
+;     TOC Entries: 1425
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+;     Integer: 4 bytes
+;     Offset: 8 bytes
+;     Dumped from database version: 17.11
+;     Dumped by pg_dump version: 17.11 (Homebrew)
+;
+;
+; Selected TOC Entries:
+;
+38; 2615 16494 SCHEMA - auth supabase_admin
+563; 1255 16538 FUNCTION auth uid() supabase_auth_admin
+905; 1255 27972 FUNCTION public cancel_trainer_booking(uuid, text, text) postgres
+904; 1255 27961 FUNCTION public enforce_payment_refund_status_transition() postgres
+908; 1255 27989 FUNCTION public enqueue_booking_refund_notification() postgres
+907; 1255 27987 FUNCTION public increment_refund_status_version() postgres
+906; 1255 27976 FUNCTION public initiate_booking_refund(uuid, text) postgres
+956; 1255 30042 FUNCTION public prevent_refund_review_mutation() postgres
+902; 1255 27956 FUNCTION public reject_financial_history_mutation() postgres
+903; 1255 27959 FUNCTION public validate_payment_refund_insert() postgres

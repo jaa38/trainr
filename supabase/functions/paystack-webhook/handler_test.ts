@@ -325,3 +325,293 @@ Deno.test("returns a retryable error for incomplete processing outcomes", async 
     }
   }
 });
+
+Deno.test("parses all supported Paystack refund event types", async () => {
+  const eventTypes = [
+    "refund.pending",
+    "refund.processing",
+    "refund.needs-attention",
+    "refund.processed",
+    "refund.failed",
+  ];
+
+  for (const eventType of eventTypes) {
+    const body = JSON.stringify({
+      event: eventType,
+      data: {
+        id: 90001,
+        refund_reference: "refund_trainr_90001",
+        transaction_reference: "trainr_payment_90001",
+        status: eventType.split(".")[1],
+        amount: "125000",
+        currency: "ngn",
+      },
+    });
+
+    let received: Parameters<WebhookProcessor>[0] | undefined;
+
+    const response = await handlePaystackWebhook(
+      new Request("https://example.test/webhook", {
+        method: "POST",
+        headers: { "x-paystack-signature": await sign(body) },
+        body,
+      }),
+      dependencies(async (args) => {
+        received = args;
+        return {
+          data: [{
+            event_status: "processed",
+            duplicate: false,
+            message: "Event recorded",
+          }],
+          error: null,
+        };
+      }),
+    );
+
+    if (response.status !== 200) {
+      throw new Error(`${eventType}: expected 200, got ${response.status}`);
+    }
+
+    if (
+      received?.eventType !== eventType ||
+      received.refundReference !== "refund_trainr_90001" ||
+      received.transactionReference !== "trainr_payment_90001" ||
+      received.reference !== null ||
+      received.amountKobo !== 125000 ||
+      received.currency !== "NGN"
+    ) {
+      throw new Error(`Unexpected parsed payload for ${eventType}`);
+    }
+
+    if (received.eventKey !== `${eventType}:90001`) {
+      throw new Error(`Unexpected event key for ${eventType}`);
+    }
+  }
+});
+
+Deno.test("parses numeric refund amounts without changing their value", async () => {
+  const body = JSON.stringify({
+    event: "refund.processed",
+    data: {
+      id: 90002,
+      refund_reference: "refund_trainr_90002",
+      transaction_reference: "trainr_payment_90002",
+      status: "processed",
+      amount: 250000,
+      currency: "NGN",
+    },
+  });
+
+  let received: Parameters<WebhookProcessor>[0] | undefined;
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    dependencies(async (args) => {
+      received = args;
+      return {
+        data: [{ event_status: "processed", duplicate: false }],
+        error: null,
+      };
+    }),
+  );
+
+  if (response.status !== 200 || received?.amountKobo !== 250000) {
+    throw new Error("Expected numeric refund amount to be preserved");
+  }
+});
+
+Deno.test("keeps missing and malformed refund amounts null", async () => {
+  const amounts = ["not-a-number", "1.5", "-100", ""];
+
+  for (const amount of amounts) {
+    const body = JSON.stringify({
+      event: "refund.needs-attention",
+      data: {
+        id: 90003,
+        refund_reference: "refund_trainr_90003",
+        transaction_reference: "trainr_payment_90003",
+        status: "needs-attention",
+        amount,
+        currency: "NGN",
+      },
+    });
+
+    let received: Parameters<WebhookProcessor>[0] | undefined;
+
+    const response = await handlePaystackWebhook(
+      new Request("https://example.test/webhook", {
+        method: "POST",
+        headers: { "x-paystack-signature": await sign(body) },
+        body,
+      }),
+      dependencies(async (args) => {
+        received = args;
+        return {
+          data: [{ event_status: "reconciliation_required" }],
+          error: null,
+        };
+      }),
+    );
+
+    if (response.status !== 200 || received?.amountKobo !== null) {
+      throw new Error(`Expected malformed amount "${amount}" to be null`);
+    }
+  }
+
+  const missingAmountBody = JSON.stringify({
+    event: "refund.pending",
+    data: {
+      id: 90004,
+      transaction_reference: "trainr_payment_90004",
+      status: "pending",
+      currency: "NGN",
+    },
+  });
+
+  let missingAmount: Parameters<WebhookProcessor>[0] | undefined;
+
+  const missingResponse = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: {
+        "x-paystack-signature": await sign(missingAmountBody),
+      },
+      body: missingAmountBody,
+    }),
+    dependencies(async (args) => {
+      missingAmount = args;
+      return {
+        data: [{ event_status: "processed" }],
+        error: null,
+      };
+    }),
+  );
+
+  if (
+    missingResponse.status !== 200 ||
+    missingAmount?.amountKobo !== null ||
+    missingAmount.refundReference !== null
+  ) {
+    throw new Error("Expected missing refund fields to remain null");
+  }
+});
+
+Deno.test("preserves existing charge event parsing", async () => {
+  const body = JSON.stringify({
+    event: "charge.success",
+    data: {
+      id: 90005,
+      reference: "trainr_charge_90005",
+      refund_reference: "should_not_be_used",
+      transaction_reference: "should_not_be_used",
+      status: "success",
+      amount: 300000,
+      currency: "ngn",
+    },
+  });
+
+  let received: Parameters<WebhookProcessor>[0] | undefined;
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    dependencies(async (args) => {
+      received = args;
+      return {
+        data: [{ event_status: "processed", duplicate: false }],
+        error: null,
+      };
+    }),
+  );
+
+  if (
+    response.status !== 200 ||
+    received?.reference !== "trainr_charge_90005" ||
+    received.refundReference !== null ||
+    received.transactionReference !== null ||
+    received.amountKobo !== 300000 ||
+    received.currency !== "ngn"
+  ) {
+    throw new Error("Existing charge event parsing has changed");
+  }
+});
+
+Deno.test("rejects unsupported refund event types before processing", async () => {
+  let processorCalled = false;
+
+  const body = JSON.stringify({
+    event: "refund.unknown",
+    data: {
+      id: 90006,
+      refund_reference: "refund_unknown",
+    },
+  });
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    dependencies(async () => {
+      processorCalled = true;
+      return { data: null, error: null };
+    }),
+  );
+
+  if (response.status !== 400 || processorCalled) {
+    throw new Error(
+      "Unsupported refund events must be rejected before processing",
+    );
+  }
+});
+
+Deno.test("hashes oversized event IDs to respect the database key limit", async () => {
+  const oversizedId = "x".repeat(300);
+
+  const body = JSON.stringify({
+    event: "refund.processed",
+    data: {
+      id: oversizedId,
+      refund_reference: "refund_trainr_90007",
+      transaction_reference: "trainr_payment_90007",
+      status: "processed",
+      amount: 125000,
+      currency: "NGN",
+    },
+  });
+
+  let received: Parameters<WebhookProcessor>[0] | undefined;
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    dependencies(async (args) => {
+      received = args;
+      return {
+        data: [{ event_status: "processed", duplicate: false }],
+        error: null,
+      };
+    }),
+  );
+
+  if (
+    response.status !== 200 ||
+    !received?.eventKey ||
+    received.eventKey.length > 255 ||
+    received.eventKey === `refund.processed:${oversizedId}`
+  ) {
+    throw new Error("Oversized event ID was not safely hashed");
+  }
+});

@@ -1,0 +1,278 @@
+2026-12-11 10:52:24.308 WAT [13842] LOG:  starting PostgreSQL 17.11 (Homebrew) on aarch64-apple-darwin27.0.0, compiled by Apple clang version 21.0.0 (clang-2100.3.34.2), 64-bit
+2026-12-11 10:52:24.309 WAT [13842] LOG:  listening on IPv4 address "127.0.0.1", port 55432
+2026-12-11 10:52:24.309 WAT [13842] LOG:  listening on Unix socket "/tmp/.s.PGSQL.55432"
+2026-12-11 10:52:24.315 WAT [13845] LOG:  database system was shut down at 2026-12-11 10:52:15 WAT
+2026-12-11 10:52:24.320 WAT [13842] LOG:  database system is ready to accept connections
+2026-12-11 10:52:33.304 WAT [13939] FATAL:  database "daniel" does not exist
+2026-12-11 10:54:21.622 WAT [14761] ERROR:  extension "pg_cron" is not available
+2026-12-11 10:54:21.622 WAT [14761] DETAIL:  Could not open extension control file "/opt/homebrew/share/postgresql@17/extension/pg_cron.control": No such file or directory.
+2026-12-11 10:54:21.622 WAT [14761] HINT:  The extension must first be installed on the system where PostgreSQL is running.
+2026-12-11 10:54:21.622 WAT [14761] STATEMENT:  CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
+	
+	
+	
+2026-12-11 10:57:24.327 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 10:59:04.182 WAT [13843] LOG:  checkpoint complete: wrote 984 buffers (6.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=99.835 s, sync=0.008 s, total=99.860 s; sync files=310, longest=0.001 s, average=0.001 s; distance=4644 kB, estimate=4644 kB; lsn=0/19A3B58, redo lsn=0/19A3AC8
+2026-12-11 12:44:21.552 WAT [42942] ERROR:  schema "auth" already exists
+2026-12-11 12:44:21.552 WAT [42942] STATEMENT:  CREATE SCHEMA auth;
+2026-12-11 12:48:49.846 WAT [49281] ERROR:  data type uuid has no default operator class for access method "gist"
+2026-12-11 12:48:49.846 WAT [49281] HINT:  You must specify an operator class for the index or define a default operator class for the data type.
+2026-12-11 12:48:49.846 WAT [49281] STATEMENT:  ALTER TABLE ONLY public.trainer_bookings
+	    ADD CONSTRAINT trainer_bookings_no_overlapping_active_sessions EXCLUDE USING gist (trainer_id WITH =, tstzrange(scheduled_start, scheduled_end, '[)'::text) WITH &&) WHERE ((status = ANY (ARRAY['pending'::text, 'confirmed'::text])));
+	
+	
+	
+2026-12-11 12:49:39.898 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 12:49:56.658 WAT [13843] LOG:  checkpoint complete: wrote 165 buffers (1.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=16.743 s, sync=0.014 s, total=16.765 s; sync files=127, longest=0.001 s, average=0.001 s; distance=1045 kB, estimate=4284 kB; lsn=0/1AAC1D0, redo lsn=0/1AA9000
+2026-12-11 12:52:53.399 WAT [54722] ERROR:  there is no unique constraint matching given keys for referenced table "trainer_bookings"
+2026-12-11 12:52:53.399 WAT [54722] STATEMENT:  ALTER TABLE ONLY public.booking_cancellations
+	    ADD CONSTRAINT booking_cancellations_booking_id_fkey FOREIGN KEY (booking_id) REFERENCES public.trainer_bookings(id) ON DELETE RESTRICT;
+	
+	
+	
+2026-12-11 12:54:39.666 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 12:55:01.882 WAT [13843] LOG:  checkpoint complete: wrote 219 buffers (1.3%); 1 WAL file(s) added, 0 removed, 0 recycled; write=22.191 s, sync=0.011 s, total=22.219 s; sync files=94, longest=0.001 s, average=0.001 s; distance=1518 kB, estimate=4007 kB; lsn=0/1C24968, redo lsn=0/1C248D8
+2026-12-11 12:59:30.511 WAT [65352] ERROR:  insert or update on table "booking_cancellations" violates foreign key constraint "booking_cancellations_booking_id_fkey"
+2026-12-11 12:59:30.511 WAT [65352] DETAIL:  Key (booking_id)=(52ec6755-f731-4636-9897-b8639273bb33) is not present in table "trainer_bookings".
+2026-12-11 12:59:30.511 WAT [65352] STATEMENT:  COPY public.booking_cancellations (id, booking_id, cancelled_by, cancelled_by_role, cancellation_reason, cancellation_comments, cancellation_type, policy_version_id, policy_snapshot, cancelled_at, hours_before_session, refund_eligible, refund_percentage, eligible_refund_amount, currency, payment_id, created_at) FROM stdin;
+	
+2026-12-11 12:59:39.890 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 12:59:49.755 WAT [13843] LOG:  checkpoint complete: wrote 98 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=9.854 s, sync=0.008 s, total=9.869 s; sync files=45, longest=0.002 s, average=0.001 s; distance=457 kB, estimate=3652 kB; lsn=0/1C96E98, redo lsn=0/1C96E40
+2026-12-11 13:04:39.760 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 13:04:59.074 WAT [13843] LOG:  checkpoint complete: wrote 189 buffers (1.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=19.308 s, sync=0.004 s, total=19.315 s; sync files=89, longest=0.001 s, average=0.001 s; distance=607 kB, estimate=3348 kB; lsn=0/1D2ED08, redo lsn=0/1D2EC78
+2026-12-11 13:09:39.083 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 13:09:39.705 WAT [13843] LOG:  checkpoint complete: wrote 6 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.616 s, sync=0.001 s, total=0.625 s; sync files=3, longest=0.001 s, average=0.001 s; distance=27 kB, estimate=3016 kB; lsn=0/1D35A70, redo lsn=0/1D35A18
+2026-12-11 13:14:39.712 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 13:14:42.983 WAT [13843] LOG:  checkpoint complete: wrote 33 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=3.259 s, sync=0.002 s, total=3.274 s; sync files=20, longest=0.001 s, average=0.001 s; distance=129 kB, estimate=2727 kB; lsn=0/1D56058, redo lsn=0/1D55FE8
+2026-12-11 13:19:39.989 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 13:19:46.605 WAT [13843] LOG:  checkpoint complete: wrote 66 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=6.611 s, sync=0.003 s, total=6.618 s; sync files=19, longest=0.001 s, average=0.001 s; distance=210 kB, estimate=2475 kB; lsn=0/1D8AAC8, redo lsn=0/1D8AA38
+2026-12-11 14:57:48.343 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 14:57:48.965 WAT [13843] LOG:  checkpoint complete: wrote 6 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.615 s, sync=0.001 s, total=0.629 s; sync files=4, longest=0.001 s, average=0.001 s; distance=14 kB, estimate=2229 kB; lsn=0/1D8E3C8, redo lsn=0/1D8E370
+2026-12-11 15:14:27.780 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 15:14:31.870 WAT [13843] LOG:  checkpoint complete: wrote 41 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=4.081 s, sync=0.003 s, total=4.093 s; sync files=34, longest=0.001 s, average=0.001 s; distance=188 kB, estimate=2025 kB; lsn=0/1DBD428, redo lsn=0/1DBD3D0
+2026-12-11 15:15:46.816 WAT [85275] ERROR:  syntax error at or near "clear" at character 1
+2026-12-11 15:15:46.816 WAT [85275] STATEMENT:  clear
+	SELECT
+	    event_object_table AS table_name,
+	    trigger_name,
+	    action_timing,
+	    event_manipulation
+	FROM information_schema.triggers
+	WHERE trigger_schema = 'public'
+	  AND event_object_table IN (
+	      'trainer_bookings',
+	      'booking_cancellations',
+	      'cancellation_policies',
+	      'cancellation_policy_rules',
+	      'payment_refunds',
+	      'refund_audit_logs',
+	      'refund_reviewers',
+	      'refund_reviews'
+	  )
+	ORDER BY event_object_table, trigger_name;
+2026-12-11 15:16:36.629 WAT [85484] ERROR:  syntax error at or near "event_object_table" at character 1
+2026-12-11 15:16:36.629 WAT [85484] STATEMENT:  event_object_table AS table_name,
+	    trigger_name,
+	    action_timing,
+	    event_manipulation
+	FROM information_schema.triggers
+	WHERE trigger_schema = 'public'
+	  AND event_object_table IN (
+	      'trainer_bookings',
+	      'booking_cancellations',
+	      'cancellation_policies',
+	      'cancellation_policy_rules',
+	      'payment_refunds',
+	      'refund_audit_logs',
+	      'refund_reviewers',
+	      'refund_reviews'
+	  )
+	ORDER BY event_object_table, trigger_name;
+2026-12-11 15:28:20.936 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 15:28:21.046 WAT [13843] LOG:  checkpoint complete: wrote 1 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.104 s, sync=0.001 s, total=0.114 s; sync files=1, longest=0.001 s, average=0.001 s; distance=7 kB, estimate=1823 kB; lsn=0/1DBF148, redo lsn=0/1DBF0F0
+2026-12-11 15:38:23.048 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 15:38:23.663 WAT [13843] LOG:  checkpoint complete: wrote 7 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.611 s, sync=0.001 s, total=0.617 s; sync files=7, longest=0.001 s, average=0.001 s; distance=30 kB, estimate=1644 kB; lsn=0/1DC6958, redo lsn=0/1DC6900
+2026-12-11 15:48:23.675 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 15:48:25.110 WAT [13843] LOG:  checkpoint complete: wrote 15 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=1.429 s, sync=0.001 s, total=1.439 s; sync files=12, longest=0.001 s, average=0.001 s; distance=76 kB, estimate=1487 kB; lsn=0/1DD9AC0, redo lsn=0/1DD9A68
+2026-12-11 15:50:47.573 WAT [90040] ERROR:  trigger "booking_cancellations_append_only" for relation "booking_cancellations" already exists
+2026-12-11 15:50:47.573 WAT [90040] STATEMENT:  CREATE TRIGGER booking_cancellations_append_only BEFORE DELETE OR UPDATE ON public.booking_cancellations FOR EACH ROW EXECUTE FUNCTION public.reject_financial_history_mutation();
+	
+	
+	
+2026-12-11 15:53:23.066 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 15:53:23.175 WAT [13843] LOG:  checkpoint complete: wrote 1 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.104 s, sync=0.001 s, total=0.111 s; sync files=1, longest=0.001 s, average=0.001 s; distance=7 kB, estimate=1339 kB; lsn=0/1DDB860, redo lsn=0/1DDB808
+2026-12-11 16:08:23.186 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:08:23.601 WAT [13843] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.409 s, sync=0.001 s, total=0.418 s; sync files=2, longest=0.001 s, average=0.001 s; distance=1 kB, estimate=1205 kB; lsn=0/1DDBE58, redo lsn=0/1DDBE00
+2026-12-11 16:08:47.173 WAT [99754] ERROR:  role "anon" does not exist
+2026-12-11 16:08:47.173 WAT [99754] STATEMENT:  
+	SELECT
+	  has_function_privilege('public', 'public.validate_payment_refund_insert()', 'EXECUTE') AS public_can_execute,
+	  has_function_privilege('authenticated', 'public.validate_payment_refund_insert()', 'EXECUTE') AS authenticated_can_execute,
+	  has_function_privilege('anon', 'public.validate_payment_refund_insert()', 'EXECUTE') AS anon_can_execute,
+	  has_function_privilege('daniel', 'public.validate_payment_refund_insert()', 'EXECUTE') AS owner_can_execute;
+	
+2026-12-11 16:13:23.604 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:13:23.812 WAT [13843] LOG:  checkpoint complete: wrote 2 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.204 s, sync=0.001 s, total=0.209 s; sync files=1, longest=0.001 s, average=0.001 s; distance=15 kB, estimate=1086 kB; lsn=0/1DDFBE0, redo lsn=0/1DDFB88
+2026-12-11 16:18:23.851 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:18:28.132 WAT [13843] LOG:  checkpoint complete: wrote 43 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=4.269 s, sync=0.003 s, total=4.315 s; sync files=15, longest=0.001 s, average=0.001 s; distance=134 kB, estimate=991 kB; lsn=0/1E01730, redo lsn=0/1E016D8
+2026-12-11 16:18:35.205 WAT [5026] ERROR:  function public.review_booking_refund(uuid, text, text, integer) does not exist
+2026-12-11 16:18:35.205 WAT [5026] STATEMENT:  DROP FUNCTION public.review_booking_refund(uuid, text, text, integer);
+2026-12-11 16:23:23.137 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:23:34.740 WAT [13843] LOG:  checkpoint complete: wrote 115 buffers (0.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=11.590 s, sync=0.005 s, total=11.603 s; sync files=82, longest=0.001 s, average=0.001 s; distance=618 kB, estimate=954 kB; lsn=0/1E9C230, redo lsn=0/1E9C1A0
+2026-12-11 16:23:45.084 WAT [6251] ERROR:  function public.review_booking_refund(uuid, text, text, integer) does not exist
+2026-12-11 16:23:45.084 WAT [6251] STATEMENT:  DROP FUNCTION public.review_booking_refund(uuid, text, text, integer);
+2026-12-11 16:28:23.748 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:28:35.207 WAT [13843] LOG:  checkpoint complete: wrote 113 buffers (0.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=11.442 s, sync=0.010 s, total=11.463 s; sync files=82, longest=0.002 s, average=0.001 s; distance=615 kB, estimate=920 kB; lsn=0/1F36198, redo lsn=0/1F36108
+2026-12-11 16:38:23.215 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:38:26.583 WAT [13843] LOG:  checkpoint complete: wrote 34 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=3.361 s, sync=0.004 s, total=3.370 s; sync files=26, longest=0.001 s, average=0.001 s; distance=47 kB, estimate=833 kB; lsn=0/1F41E00, redo lsn=0/1F41DA8
+2026-12-11 16:43:23.594 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:43:43.950 WAT [13843] LOG:  checkpoint complete: wrote 201 buffers (1.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=20.339 s, sync=0.012 s, total=20.360 s; sync files=112, longest=0.001 s, average=0.001 s; distance=1120 kB, estimate=1120 kB; lsn=0/2059FE8, redo lsn=0/2059F58
+2026-12-11 16:53:23.968 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:53:42.812 WAT [26004] ERROR:  column "status" does not exist at character 11
+2026-12-11 16:53:42.812 WAT [26004] STATEMENT:  
+	SELECT
+	  status,
+	  count(*) AS request_count
+	FROM public.refund_requests
+	GROUP BY status
+	ORDER BY status;
+	
+2026-12-11 16:54:48.143 WAT [27379] ERROR:  column rv.created_at does not exist at character 91
+2026-12-11 16:54:48.143 WAT [27379] HINT:  Perhaps you meant to reference the column "rr.created_at".
+2026-12-11 16:54:48.143 WAT [27379] STATEMENT:  
+	SELECT
+	  rr.id AS request_id,
+	  rr.request_status,
+	  rr.status_version,
+	  rv.decision,
+	  rv.created_at AS review_created_at
+	FROM public.refund_requests rr
+	LEFT JOIN public.refund_reviews rv
+	  ON rv.refund_id = rr.id
+	ORDER BY rr.created_at;
+	
+2026-12-11 16:55:19.793 WAT [13843] LOG:  checkpoint complete: wrote 1146 buffers (7.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=115.793 s, sync=0.026 s, total=115.829 s; sync files=434, longest=0.003 s, average=0.001 s; distance=6474 kB, estimate=6474 kB; lsn=0/26ACA58, redo lsn=0/26AC9C8
+2026-12-11 16:58:19.829 WAT [30313] ERROR:  column bc.refund_amount does not exist at character 95
+2026-12-11 16:58:19.829 WAT [30313] HINT:  Perhaps you meant to reference the column "pr.refund_amount".
+2026-12-11 16:58:19.829 WAT [30313] STATEMENT:  
+	SELECT
+	  bc.id AS cancellation_id,
+	  bc.booking_id,
+	  bc.payment_id,
+	  bc.refund_eligible,
+	  bc.refund_amount,
+	  bc.currency,
+	  (rr.id IS NOT NULL) AS has_refund_request,
+	  (pr.id IS NOT NULL) AS has_payment_refund
+	FROM public.booking_cancellations bc
+	LEFT JOIN public.refund_requests rr
+	  ON rr.cancellation_id = bc.id
+	LEFT JOIN public.payment_refunds pr
+	  ON pr.cancellation_id = bc.id
+	ORDER BY bc.created_at DESC
+	LIMIT 20;
+	
+2026-12-11 16:58:23.798 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 16:58:25.631 WAT [13843] LOG:  checkpoint complete: wrote 18 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=1.828 s, sync=0.001 s, total=1.835 s; sync files=12, longest=0.001 s, average=0.001 s; distance=47 kB, estimate=5831 kB; lsn=0/26B88D8, redo lsn=0/26B8880
+2026-12-11 16:58:44.904 WAT [31480] ERROR:  column bc.refund_amount does not exist at character 95
+2026-12-11 16:58:44.904 WAT [31480] HINT:  Perhaps you meant to reference the column "pr.refund_amount".
+2026-12-11 16:58:44.904 WAT [31480] STATEMENT:  
+	SELECT
+	  bc.id AS cancellation_id,
+	  bc.booking_id,
+	  bc.payment_id,
+	  bc.refund_eligible,
+	  bc.refund_amount,
+	  bc.currency,
+	  (rr.id IS NOT NULL) AS has_refund_request,
+	  (pr.id IS NOT NULL) AS has_payment_refund
+	FROM public.booking_cancellations bc
+	LEFT JOIN public.refund_requests rr
+	  ON rr.cancellation_id = bc.id
+	LEFT JOIN public.payment_refunds pr
+	  ON pr.cancellation_id = bc.id
+	ORDER BY bc.created_at DESC
+	LIMIT 20;
+	
+2026-12-11 21:09:53.588 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 21:09:56.154 WAT [13843] LOG:  checkpoint complete: wrote 26 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=2.553 s, sync=0.004 s, total=2.577 s; sync files=26, longest=0.001 s, average=0.001 s; distance=45 kB, estimate=5253 kB; lsn=0/26C3DD8, redo lsn=0/26C3D48
+2026-12-11 21:14:53.163 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 21:14:57.539 WAT [13843] LOG:  checkpoint complete: wrote 44 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=4.367 s, sync=0.002 s, total=4.381 s; sync files=39, longest=0.001 s, average=0.001 s; distance=63 kB, estimate=4734 kB; lsn=0/26D3AF0, redo lsn=0/26D3A98
+2026-12-11 21:23:11.449 WAT [44689] ERROR:  Refund request has changed. Refresh and try again.
+2026-12-11 21:23:11.449 WAT [44689] CONTEXT:  PL/pgSQL function public.review_booking_refund_request(uuid,text,text,integer) line 58 at RAISE
+2026-12-11 21:23:11.449 WAT [44689] STATEMENT:  
+	BEGIN;
+	
+	SELECT set_config(
+	  'request.jwt.claim.sub',
+	  'a7ef1912-24ed-473f-8b27-dca5045c6a4d',
+	  true
+	);
+	
+	SELECT set_config(
+	  'request.jwt.claims',
+	  '{"sub":"a7ef1912-24ed-473f-8b27-dca5045c6a4d","role":"authenticated"}',
+	  true
+	);
+	
+	SET LOCAL ROLE authenticated;
+	
+	SELECT public.review_booking_refund_request(
+	  '67f28474-e2da-412c-9431-6197ee77989b'::uuid,
+	  'rejected',
+	  'Stale version protection test',
+	  1
+	);
+	
+	ROLLBACK;
+	
+2026-12-11 21:24:52.512 WAT [45973] ERROR:  Only requests awaiting review can be decided.
+2026-12-11 21:24:52.512 WAT [45973] CONTEXT:  PL/pgSQL function public.review_booking_refund_request(uuid,text,text,integer) line 62 at RAISE
+2026-12-11 21:24:52.512 WAT [45973] STATEMENT:  
+	BEGIN;
+	
+	SELECT set_config(
+	  'request.jwt.claim.sub',
+	  'a7ef1912-24ed-473f-8b27-dca5045c6a4d',
+	  true
+	);
+	
+	SELECT set_config(
+	  'request.jwt.claims',
+	  '{"sub":"a7ef1912-24ed-473f-8b27-dca5045c6a4d","role":"authenticated"}',
+	  true
+	);
+	
+	SET LOCAL ROLE authenticated;
+	
+	SELECT public.review_booking_refund_request(
+	  '67f28474-e2da-412c-9431-6197ee77989b'::uuid,
+	  'rejected',
+	  'Terminal-state protection test',
+	  2
+	);
+	
+	ROLLBACK;
+	
+2026-12-11 21:26:12.143 WAT [13843] LOG:  checkpoint starting: time
+2026-12-11 21:26:12.364 WAT [13843] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.215 s, sync=0.001 s, total=0.227 s; sync files=3, longest=0.001 s, average=0.001 s; distance=2 kB, estimate=4261 kB; lsn=0/26D45F0, redo lsn=0/26D4598
+2026-12-11 21:54:17.898 WAT [13842] LOG:  received smart shutdown request
+2026-12-11 21:54:17.909 WAT [13842] LOG:  background worker "logical replication launcher" (PID 13848) exited with exit code 1
+2026-12-11 21:54:17.914 WAT [13843] LOG:  shutting down
+2026-12-11 21:54:17.915 WAT [13843] LOG:  checkpoint starting: shutdown immediate
+2026-12-11 21:54:17.923 WAT [13843] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.004 s, sync=0.001 s, total=0.009 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=3835 kB; lsn=0/26D46A0, redo lsn=0/26D46A0
+2026-12-11 21:54:17.931 WAT [13842] LOG:  database system is shut down
+2026-12-12 00:00:36.879 WAT [35445] LOG:  starting PostgreSQL 17.11 (Homebrew) on aarch64-apple-darwin27.0.0, compiled by Apple clang version 21.0.0 (clang-2100.3.34.2), 64-bit
+2026-12-12 00:00:36.880 WAT [35445] LOG:  listening on IPv4 address "127.0.0.1", port 55432
+2026-12-12 00:00:36.881 WAT [35445] LOG:  listening on Unix socket "/tmp/.s.PGSQL.55432"
+2026-12-12 00:00:36.889 WAT [35448] LOG:  database system was shut down at 2026-12-11 21:54:17 WAT
+2026-12-12 00:00:36.897 WAT [35445] LOG:  database system is ready to accept connections
+2026-12-12 00:00:44.591 WAT [35529] FATAL:  database "daniel" does not exist
+2026-12-12 00:05:36.892 WAT [35446] LOG:  checkpoint starting: time
+2026-12-12 00:05:37.104 WAT [35446] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.206 s, sync=0.002 s, total=0.214 s; sync files=4, longest=0.001 s, average=0.001 s; distance=0 kB, estimate=0 kB; lsn=0/26D47A8, redo lsn=0/26D4750
+2026-12-12 18:54:14.547 WAT [35445] LOG:  received smart shutdown request
+2026-12-12 18:54:14.561 WAT [35445] LOG:  background worker "logical replication launcher" (PID 35451) exited with exit code 1
+2026-12-12 18:54:14.562 WAT [35446] LOG:  shutting down
+2026-12-12 18:54:14.563 WAT [35446] LOG:  checkpoint starting: shutdown immediate
+2026-12-12 18:54:14.568 WAT [35446] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.004 s, sync=0.001 s, total=0.007 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/26D4858, redo lsn=0/26D4858
+2026-12-12 18:54:14.572 WAT [35445] LOG:  database system is shut down

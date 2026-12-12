@@ -1,0 +1,19 @@
+6422; 3256 18042 POLICY public trainer_bookings Booking participants can view their bookings postgres
+6435; 3256 18971 POLICY public booking_payments Gym-goers can view their own payments postgres
+6461; 3256 27361 POLICY public notifications Users can update their own notification read status postgres
+6460; 3256 27360 POLICY public notifications Users can view their own notifications postgres
+6390; 0 27833 ROW SECURITY public booking_cancellations postgres
+6478; 3256 27965 POLICY public booking_cancellations booking_cancellations_read_participant postgres
+6356; 0 18940 ROW SECURITY public booking_payments postgres
+6388; 0 27779 ROW SECURITY public cancellation_policies postgres
+6476; 3256 27963 POLICY public cancellation_policies cancellation_policies_read_active postgres
+6389; 0 27802 ROW SECURITY public cancellation_policy_rules postgres
+6477; 3256 27964 POLICY public cancellation_policy_rules cancellation_policy_rules_read_active postgres
+6370; 0 26329 ROW SECURITY public notification_outbox postgres
+6384; 0 27333 ROW SECURITY public notifications postgres
+6391; 0 27880 ROW SECURITY public payment_refunds postgres
+6479; 3256 27966 POLICY public payment_refunds payment_refunds_read_participant postgres
+6392; 0 27925 ROW SECURITY public refund_audit_logs postgres
+6412; 0 29999 ROW SECURITY public refund_reviewers postgres
+6413; 0 30017 ROW SECURITY public refund_reviews postgres
+6352; 0 18015 ROW SECURITY public trainer_bookings postgres

@@ -13,14 +13,13 @@ import { useAuth } from '@/providers/AuthProvider';
 import { supabase } from '@/lib/supabase';
 
 const REVIEWER_USER_ID = 'a7ef1912-24ed-473f-8b27-dca5045c6a4d';
-const INITIAL_REFUND_ID = '0e650007-3368-46ac-a801-0f8891a10272';
 
 type ReviewDecision = 'approved' | 'rejected';
 
 export default function RefundReviewTestScreen() {
   const { user, isLoading } = useAuth();
 
-  const [refundId, setRefundId] = useState(INITIAL_REFUND_ID);
+  const [refundRequestId, setRefundRequestId] = useState('');
   const [expectedVersion, setExpectedVersion] = useState('1');
   const [decisionReason, setDecisionReason] = useState('');
   const [result, setResult] = useState<string | null>(null);
@@ -48,14 +47,14 @@ export default function RefundReviewTestScreen() {
   }
 
   const submitDecision = async (decision: ReviewDecision) => {
-    const trimmedRefundId = refundId.trim();
+    const trimmedRefundRequestId = refundRequestId.trim();
     const version = Number(expectedVersion);
 
     setResult(null);
     setErrorMessage(null);
 
-    if (!trimmedRefundId) {
-      setErrorMessage('Enter a refund ID.');
+    if (!trimmedRefundRequestId) {
+      setErrorMessage('Enter a refund request ID.');
       return;
     }
 
@@ -74,12 +73,15 @@ export default function RefundReviewTestScreen() {
     setIsSubmitting(true);
 
     try {
-      const { data, error } = await supabase.rpc('review_booking_refund', {
-        p_refund_id: trimmedRefundId,
-        p_decision: decision,
-        p_decision_reason: decision === 'rejected' ? trimmedReason : null,
-        p_expected_status_version: version,
-      });
+      const { data, error } = await supabase.rpc(
+        'review_booking_refund_request',
+        {
+          p_refund_request_id: trimmedRefundRequestId,
+          p_decision: decision,
+          p_decision_reason: decision === 'rejected' ? trimmedReason : null,
+          p_expected_status_version: version,
+        },
+      );
 
       if (error) {
         setErrorMessage(`${error.code ?? 'RPC_ERROR'}: ${error.message}`);
@@ -104,13 +106,13 @@ export default function RefundReviewTestScreen() {
         Development-only test using the authenticated TRAINR session.
       </Text>
 
-      <Text style={styles.label}>Refund ID</Text>
+      <Text style={styles.label}>Refund request ID</Text>
       <TextInput
-        value={refundId}
-        onChangeText={setRefundId}
+        value={refundRequestId}
+        onChangeText={setRefundRequestId}
         autoCapitalize="none"
         style={styles.input}
-        placeholder="Refund UUID"
+        placeholder="Refund request UUID"
       />
 
       <Text style={styles.label}>Expected status version</Text>

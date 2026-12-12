@@ -1,0 +1,6 @@
+pg_restore: connecting to database for restore
+pg_restore: creating TABLE "public.booking_notification_event_sequences"
+pg_restore: processing data for table "public.booking_notification_event_sequences"
+pg_restore: creating CONSTRAINT "public.booking_notification_event_sequences booking_notification_event_sequences_pkey"
+pg_restore: creating FK CONSTRAINT "public.booking_notification_event_sequences booking_notification_event_sequences_booking_id_fkey"
+pg_restore: creating ROW SECURITY "public.booking_notification_event_sequences"

@@ -1,0 +1,16 @@
+; TRAINR isolated refund lifecycle table data only
+6600; 0 27833 TABLE DATA public booking_cancellations postgres
+6556; 0 18940 TABLE DATA public booking_payments postgres
+6598; 0 27779 TABLE DATA public cancellation_policies postgres
+6599; 0 27802 TABLE DATA public cancellation_policy_rules postgres
+6547; 0 17862 TABLE DATA public gym_goer_profiles postgres
+6571; 0 26329 TABLE DATA public notification_outbox postgres
+6593; 0 27333 TABLE DATA public notifications postgres
+6601; 0 27880 TABLE DATA public payment_refunds postgres
+6545; 0 17733 TABLE DATA public profiles postgres
+6602; 0 27925 TABLE DATA public refund_audit_logs postgres
+6630; 0 29999 TABLE DATA public refund_reviewers postgres
+6631; 0 30017 TABLE DATA public refund_reviews postgres
+6552; 0 18015 TABLE DATA public trainer_bookings postgres
+6549; 0 17891 TABLE DATA public trainer_profiles postgres
+6596; 0 27585 TABLE DATA public trainer_session_rates postgres

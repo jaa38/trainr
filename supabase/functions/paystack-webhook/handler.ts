@@ -50,6 +50,8 @@ type WebhookEvent = {
   data?: {
     id?: unknown;
     reference?: unknown;
+    refund_reference?: unknown;
+    transaction_reference?: unknown;
     status?: unknown;
     amount?: unknown;
     currency?: unknown;
@@ -60,6 +62,8 @@ export type WebhookProcessor = (args: {
   eventKey: string;
   eventType: string;
   reference: string | null;
+  refundReference: string | null;
+  transactionReference: string | null;
   amountKobo: number | null;
   currency: string | null;
   providerStatus: string | null;
@@ -129,13 +133,53 @@ export async function handlePaystackWebhook(
   }
 
   const data = event.data;
-  const reference = typeof data?.reference === "string" ? data.reference : null;
-  const currency = typeof data?.currency === "string" ? data.currency : null;
+
+  const REFUND_EVENT_TYPES = new Set([
+    "refund.pending",
+    "refund.processing",
+    "refund.needs-attention",
+    "refund.processed",
+    "refund.failed",
+  ]);
+
+  const isRefundEvent = REFUND_EVENT_TYPES.has(event.event);
+
+  if (event.event.startsWith("refund.") && !isRefundEvent) {
+    return jsonResponse({ error: "Unsupported refund event type." }, 400);
+  }
+
+  const reference = !isRefundEvent &&
+      typeof data?.reference === "string"
+    ? data.reference
+    : null;
+
+  const refundReference = isRefundEvent &&
+      typeof data?.refund_reference === "string"
+    ? data.refund_reference
+    : null;
+
+  const transactionReference = isRefundEvent &&
+      typeof data?.transaction_reference === "string"
+    ? data.transaction_reference
+    : null;
+
+  const currency = typeof data?.currency === "string"
+    ? (isRefundEvent ? data.currency.toUpperCase() : data.currency)
+    : null;
+
   const providerStatus = typeof data?.status === "string" ? data.status : null;
 
-  const amountKobo = typeof data?.amount === "number" &&
-      Number.isSafeInteger(data.amount) && data.amount > 0
+  const amountValue = typeof data?.amount === "number"
     ? data.amount
+    : isRefundEvent &&
+        typeof data?.amount === "string" &&
+        /^\d+$/.test(data.amount)
+    ? Number(data.amount)
+    : null;
+
+  const amountKobo = typeof amountValue === "number" &&
+      Number.isSafeInteger(amountValue) && amountValue > 0
+    ? amountValue
     : null;
 
   // Paystack transaction IDs provide a stable key across webhook retries.
@@ -157,13 +201,29 @@ export async function handlePaystackWebhook(
       .join("");
   }
 
-  const eventKey = `${event.event}:${eventIdentity}`;
+  // Keep the event key within the database's 255-character limit.
+  const eventKeyPrefix = `${event.event}:`;
+  const maximumIdentityLength = 255 - eventKeyPrefix.length;
+
+  if (eventIdentity.length > maximumIdentityLength) {
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(eventIdentity),
+    );
+    eventIdentity = Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  const eventKey = `${eventKeyPrefix}${eventIdentity}`;
 
   try {
     const { data: result, error } = await dependencies.processEvent({
       eventKey,
       eventType: event.event,
       reference,
+      refundReference,
+      transactionReference,
       amountKobo,
       currency,
       providerStatus,

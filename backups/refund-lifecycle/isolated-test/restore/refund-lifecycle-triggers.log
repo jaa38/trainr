@@ -1,0 +1,8 @@
+pg_restore: connecting to database for restore
+pg_restore: creating TRIGGER "public.booking_cancellations booking_cancellations_append_only"
+pg_restore: while PROCESSING TOC:
+pg_restore: from TOC entry 6152; 2620 27957 TRIGGER booking_cancellations booking_cancellations_append_only postgres
+pg_restore: error: could not execute query: ERROR:  trigger "booking_cancellations_append_only" for relation "booking_cancellations" already exists
+Command was: CREATE TRIGGER booking_cancellations_append_only BEFORE DELETE OR UPDATE ON public.booking_cancellations FOR EACH ROW EXECUTE FUNCTION public.reject_financial_history_mutation();
+
+

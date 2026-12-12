@@ -1,0 +1,34 @@
+pg_restore: connecting to database for restore
+pg_restore: creating CONSTRAINT "public.trainer_bookings trainer_bookings_no_overlapping_active_sessions"
+pg_restore: creating INDEX "public.booking_cancellations_cancelled_by_idx"
+pg_restore: creating INDEX "public.booking_cancellations_payment_id_idx"
+pg_restore: creating INDEX "public.booking_payments_booking_id_idx"
+pg_restore: creating INDEX "public.booking_payments_gym_goer_id_idx"
+pg_restore: creating INDEX "public.booking_payments_gym_goer_idempotency_unique"
+pg_restore: creating INDEX "public.booking_payments_one_pending_per_booking"
+pg_restore: creating INDEX "public.booking_payments_one_successful_per_booking"
+pg_restore: creating INDEX "public.booking_payments_status_idx"
+pg_restore: creating INDEX "public.cancellation_policies_one_active_idx"
+pg_restore: creating INDEX "public.cancellation_policy_rules_policy_idx"
+pg_restore: creating INDEX "public.idx_notification_outbox_pending_due"
+pg_restore: creating INDEX "public.idx_notification_outbox_processing_lock"
+pg_restore: creating INDEX "public.idx_notification_outbox_recipient"
+pg_restore: creating INDEX "public.notifications_entity_idx"
+pg_restore: creating INDEX "public.notifications_user_created_at_idx"
+pg_restore: creating INDEX "public.notifications_user_unread_idx"
+pg_restore: creating INDEX "public.payment_refunds_booking_id_idx"
+pg_restore: creating INDEX "public.payment_refunds_payment_id_idx"
+pg_restore: creating INDEX "public.payment_refunds_status_idx"
+pg_restore: creating INDEX "public.refund_audit_logs_refund_id_idx"
+pg_restore: creating INDEX "public.refund_reviewers_active_type_idx"
+pg_restore: creating INDEX "public.refund_reviews_reviewer_date_idx"
+pg_restore: creating INDEX "public.trainer_bookings_cancellation_policy_version_idx"
+pg_restore: creating INDEX "public.trainer_bookings_session_rate_id_idx"
+pg_restore: creating FK CONSTRAINT "public.booking_cancellations booking_cancellations_booking_id_fkey"
+pg_restore: while PROCESSING TOC:
+pg_restore: from TOC entry 6062; 2606 27858 FK CONSTRAINT booking_cancellations booking_cancellations_booking_id_fkey postgres
+pg_restore: error: could not execute query: ERROR:  there is no unique constraint matching given keys for referenced table "trainer_bookings"
+Command was: ALTER TABLE ONLY public.booking_cancellations
+    ADD CONSTRAINT booking_cancellations_booking_id_fkey FOREIGN KEY (booking_id) REFERENCES public.trainer_bookings(id) ON DELETE RESTRICT;
+
+

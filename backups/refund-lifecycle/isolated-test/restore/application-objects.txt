@@ -1,0 +1,778 @@
+56:565; 1255 16540 FUNCTION auth email() supabase_auth_admin
+58:578; 1255 16714 FUNCTION auth jwt() supabase_auth_admin
+59:564; 1255 16539 FUNCTION auth role() supabase_auth_admin
+61:563; 1255 16538 FUNCTION auth uid() supabase_auth_admin
+63:566; 1255 16547 FUNCTION extensions grant_pg_cron_access() supabase_admin
+65:570; 1255 16568 FUNCTION extensions grant_pg_graphql_access() supabase_admin
+67:567; 1255 16549 FUNCTION extensions grant_pg_net_access() supabase_admin
+69:568; 1255 16559 FUNCTION extensions pgrst_ddl_watch() supabase_admin
+70:569; 1255 16560 FUNCTION extensions pgrst_drop_watch() supabase_admin
+71:571; 1255 16570 FUNCTION extensions set_graphql_placeholder() supabase_admin
+75:877; 1255 27263 FUNCTION private assert_trainer_payout_reconciled(uuid) postgres
+76:917; 1255 28859 FUNCTION private can_delete_progress_photo_storage(text) postgres
+77:915; 1255 28857 FUNCTION private can_upload_progress_photo_storage(text) postgres
+78:916; 1255 28858 FUNCTION private can_view_progress_photo_storage(text) postgres
+79:929; 1255 29066 FUNCTION private create_conversation_participants() postgres
+80:913; 1255 28800 FUNCTION private is_current_user_gym_goer() postgres
+81:928; 1255 28926 FUNCTION private prevent_achievement_share_snapshot_mutation() postgres
+82:879; 1255 27267 FUNCTION private reconcile_trainer_payout_item_row() postgres
+83:878; 1255 27264 FUNCTION private reconcile_trainer_payout_row() postgres
+84:927; 1255 28923 FUNCTION private revoke_achievement_shares_for_deleted_source() postgres
+85:914; 1255 28850 FUNCTION private set_progress_photo_updated_at() postgres
+86:876; 1255 27261 FUNCTION private validate_trainer_payout_allocation() postgres
+87:422; 1259 26003 TABLE public workout_plan_exercises postgres
+88:835; 1255 26197 FUNCTION public add_workout_plan_exercise(uuid, uuid, integer, text, integer, integer, text, integer, text) postgres
+89:881; 1255 27291 FUNCTION public approve_trainer_payout(uuid) postgres
+90:840; 1255 26206 FUNCTION public assign_workout_plan(uuid, uuid, uuid, uuid) postgres
+91:839; 1255 26204 FUNCTION public bulk_assign_workout_plan(uuid, jsonb) postgres
+92:941; 1255 29447 FUNCTION public can_read_shared_exercise(uuid) postgres
+93:810; 1255 18747 FUNCTION public can_view_profile_image(uuid) postgres
+94:905; 1255 27972 FUNCTION public cancel_trainer_booking(uuid, text, text) postgres
+96:867; 1255 26587 FUNCTION public capture_trainer_booking_completion() postgres
+97:820; 1255 18995 FUNCTION public claim_booking_payment_initialization(uuid) postgres
+98:430; 1259 26329 TABLE public notification_outbox postgres
+100:884; 1255 27318 FUNCTION public claim_notification_batch(text, integer) postgres
+101:895; 1255 27626 FUNCTION public clear_inactive_trainer_session_rate_default() postgres
+102:886; 1255 27320 FUNCTION public complete_notification_attempt(uuid, text, text, text, text) postgres
+103:818; 1255 18983 FUNCTION public confirm_booking_payment(uuid, text, numeric, text) postgres
+104:948; 1255 29539 FUNCTION public connect_fitness_integration(text) postgres
+105:924; 1255 28920 FUNCTION public create_achievement_share(text, uuid, uuid) postgres
+106:930; 1255 29068 FUNCTION public create_or_get_conversation(uuid) postgres
+107:918; 1255 28863 FUNCTION public create_progress_photo_share(uuid, uuid, boolean) postgres
+108:897; 1255 27772 FUNCTION public create_trainer_booking(uuid, timestamp with time zone, uuid, text) postgres
+110:420; 1259 25962 TABLE public exercises postgres
+111:829; 1255 26183 FUNCTION public create_trainer_exercise(text, text, text, text, text[], text, text, text) postgres
+112:421; 1259 25979 TABLE public workout_plans postgres
+113:832; 1255 26194 FUNCTION public create_workout_plan(text, text, text, integer) postgres
+114:952; 1255 29546 FUNCTION public delete_imported_fitness_workouts(text) postgres
+115:831; 1255 26185 FUNCTION public delete_trainer_exercise(uuid) postgres
+116:949; 1255 29540 FUNCTION public disconnect_fitness_integration(text) postgres
+117:620; 1255 17998 FUNCTION public discover_published_trainers() postgres
+118:892; 1255 27573 FUNCTION public discover_published_trainers_v2() postgres
+119:896; 1255 27735 FUNCTION public discover_published_trainers_v3() postgres
+120:936; 1255 29074 FUNCTION public end_trainer_relationship(uuid) postgres
+121:904; 1255 27961 FUNCTION public enforce_payment_refund_status_transition() postgres
+122:817; 1255 18932 FUNCTION public enforce_trainer_booking_transitions() postgres
+123:845; 1255 26392 FUNCTION public enqueue_booking_notification() postgres
+124:908; 1255 27989 FUNCTION public enqueue_booking_refund_notification() postgres
+126:844; 1255 26377 FUNCTION public enqueue_payment_notification() postgres
+127:890; 1255 27328 FUNCTION public enqueue_post_session_followup_notification() postgres
+128:869; 1255 26687 FUNCTION public enqueue_trainer_earnings_event() postgres
+129:889; 1255 27324 FUNCTION public enqueue_trainer_feedback_notification() postgres
+130:888; 1255 27323 FUNCTION public enqueue_workout_assignment_notification() postgres
+131:921; 1255 28867 FUNCTION public finalize_progress_photo_deletion(uuid) postgres
+132:811; 1255 18763 FUNCTION public get_booked_trainer_names() postgres
+133:932; 1255 29070 FUNCTION public get_conversation_messages(uuid, timestamp with time zone, uuid, integer) postgres
+134:937; 1255 29075 FUNCTION public get_conversations(timestamp with time zone, uuid, integer) postgres
+135:944; 1255 29453 FUNCTION public get_exercise_share_recipients() postgres
+136:945; 1255 29454 FUNCTION public get_exercise_shares(uuid) postgres
+137:842; 1255 26225 FUNCTION public get_explore_workout_plans() postgres
+138:926; 1255 28922 FUNCTION public get_shared_achievements() postgres
+139:923; 1255 28878 FUNCTION public get_shared_progress_photos() postgres
+140:812; 1255 18803 FUNCTION public get_trainer_booking_availability(uuid, date) postgres
+141:841; 1255 26215 FUNCTION public get_trainer_client_payments(uuid) postgres
+142:813; 1255 18892 FUNCTION public get_trainer_profile_extras(uuid) postgres
+143:816; 1255 18931 FUNCTION public get_trainer_reschedule_availability(uuid, date, uuid) postgres
+144:946; 1255 29460 FUNCTION public get_trainer_shared_exercise_ids() postgres
+145:899; 1255 27949 FUNCTION public guard_active_cancellation_policy() postgres
+146:898; 1255 27947 FUNCTION public guard_published_cancellation_policy_rules() postgres
+147:618; 1255 17768 FUNCTION public handle_new_user() postgres
+148:907; 1255 27987 FUNCTION public increment_refund_status_version() postgres
+149:906; 1255 27976 FUNCTION public initiate_booking_refund(uuid, text) postgres
+151:814; 1255 18894 FUNCTION public is_published_trainer(uuid) postgres
+152:922; 1255 28877 FUNCTION public list_eligible_progress_photo_trainers() postgres
+153:933; 1255 29071 FUNCTION public mark_conversation_read(uuid, uuid) postgres
+154:951; 1255 29542 FUNCTION public persist_apple_health_workout_changes(jsonb, text[], boolean) postgres
+155:953; 1255 29566 FUNCTION public persist_health_connect_workout_changes(jsonb, text[], boolean) postgres
+157:954; 1255 29602 FUNCTION public persist_imported_fitness_steps(text, jsonb) postgres
+159:911; 1255 28568 FUNCTION public prevent_personal_workout_owner_change() postgres
+160:956; 1255 30042 FUNCTION public prevent_refund_review_mutation() postgres
+161:870; 1255 26690 FUNCTION public prevent_trainer_earnings_ledger_mutation() postgres
+162:875; 1255 27258 FUNCTION public prevent_trainer_payout_event_mutation() postgres
+163:826; 1255 25903 FUNCTION public process_paystack_webhook_event(text, text, text, bigint, text, text) postgres
+164:871; 1255 26692 FUNCTION public process_trainer_earnings_events(integer, text) postgres
+165:901; 1255 27954 FUNCTION public protect_booking_cancellation_policy_snapshot() postgres
+166:947; 1255 29536 FUNCTION public protect_fitness_integration_audit_log() postgres
+167:617; 1255 17752 FUNCTION public protect_profile_role() postgres
+168:838; 1255 26200 FUNCTION public publish_workout_plan(uuid, text, uuid[]) postgres
+169:950; 1255 29541 FUNCTION public record_fitness_integration_event(text, text, integer, integer) postgres
+170:828; 1255 25913 FUNCTION public record_verified_payment_failure(uuid, text, numeric, text) postgres
+171:887; 1255 27321 FUNCTION public recover_stale_notification_locks(integer) postgres
+172:938; 1255 29370 FUNCTION public register_trainer_referral_link(text) postgres
+173:902; 1255 27956 FUNCTION public reject_financial_history_mutation() postgres
+174:882; 1255 27292 FUNCTION public reject_trainer_payout(uuid, text) postgres
+175:883; 1255 27293 FUNCTION public release_trainer_payout_allocations(uuid, text) postgres
+176:837; 1255 26199 FUNCTION public remove_workout_plan_exercise(uuid) postgres
+177:885; 1255 27319 FUNCTION public renew_notification_lock(uuid, text) postgres
+178:920; 1255 28866 FUNCTION public request_progress_photo_deletion(uuid) postgres
+179:880; 1255 27287 FUNCTION public request_trainer_payout(uuid, text) postgres
+180:934; 1255 29072 FUNCTION public request_trainer_relationship(uuid) postgres
+181:815; 1255 18930 FUNCTION public reschedule_trainer_booking(uuid, timestamp with time zone, timestamp with time zone) postgres
+182:819; 1255 18992 FUNCTION public reserve_booking_payment_attempt(uuid, uuid, uuid) postgres
+183:940; 1255 29378 FUNCTION public resolve_trainer_referral(text, uuid, uuid) postgres
+184:935; 1255 29073 FUNCTION public respond_to_trainer_relationship(uuid, text) postgres
+185:827; 1255 25908 FUNCTION public retry_failed_booking_payment(uuid, uuid, text, numeric, text, text, uuid) postgres
+186:957; 1255 30044 FUNCTION public review_booking_refund(uuid, text, text, integer) postgres
+188:925; 1255 28921 FUNCTION public revoke_achievement_share(uuid) postgres
+189:943; 1255 29450 FUNCTION public revoke_exercise_share(uuid, uuid) postgres
+190:919; 1255 28864 FUNCTION public revoke_progress_photo_share(uuid, uuid) postgres
+191:616; 1255 17605 FUNCTION public rls_auto_enable() postgres
+192:939; 1255 29376 FUNCTION public rotate_trainer_referral_link(text) postgres
+193:404; 1259 17733 TABLE public profiles postgres
+194:619; 1255 17851 FUNCTION public select_initial_account_type(text) postgres
+195:931; 1255 29069 FUNCTION public send_conversation_message(uuid, uuid, text) postgres
+196:843; 1255 26372 FUNCTION public set_notification_updated_at() postgres
+197:910; 1255 28564 FUNCTION public set_personal_workout_updated_at() postgres
+198:955; 1255 30015 FUNCTION public set_refund_reviewer_updated_at() postgres
+199:894; 1255 27621 FUNCTION public set_trainer_session_rate_default(uuid) postgres
+201:909; 1255 27992 FUNCTION public set_trainer_session_rate_updated_at() postgres
+203:942; 1255 29449 FUNCTION public share_exercise_with_gym_goer(uuid, uuid) postgres
+204:833; 1255 26195 FUNCTION public start_workout_plan_revision(uuid) postgres
+205:891; 1255 27536 FUNCTION public sync_trainer_qualification_arrays() postgres
+206:893; 1255 27619 FUNCTION public sync_trainer_session_rate_legacy_pricing() postgres
+207:868; 1255 26589 FUNCTION public trainer_payout_eligible_date(timestamp with time zone, text) postgres
+208:830; 1255 26184 FUNCTION public update_trainer_exercise(uuid, text, text, text, text, text[], text, text, text) postgres
+209:834; 1255 26196 FUNCTION public update_workout_plan(uuid, text, text, text, integer) postgres
+210:836; 1255 26198 FUNCTION public update_workout_plan_exercise(uuid, integer, text, integer, integer, text, integer, text) postgres
+211:900; 1255 27951 FUNCTION public validate_cancellation_policy_activation() postgres
+212:903; 1255 27959 FUNCTION public validate_payment_refund_insert() postgres
+213:912; 1255 28571 FUNCTION public validate_personal_workout_exercise() postgres
+214:809; 1255 18724 FUNCTION public validate_trainer_booking_availability() postgres
+215:866; 1255 26532 FUNCTION public validate_trainer_market_timezone() postgres
+321:480; 1259 28892 TABLE public achievement_shares postgres
+322:423; 1259 26031 TABLE public assigned_workout_plans postgres
+323:468; 1259 27833 TABLE public booking_cancellations postgres
+325:431; 1259 26379 TABLE public booking_notification_event_sequences postgres
+326:415; 1259 18940 TABLE public booking_payments postgres
+327:466; 1259 27779 TABLE public cancellation_policies postgres
+329:467; 1259 27802 TABLE public cancellation_policy_rules postgres
+331:483; 1259 29005 TABLE public conversation_participants postgres
+332:481; 1259 28962 TABLE public conversations postgres
+333:428; 1259 26289 TABLE public device_push_tokens postgres
+334:490; 1259 29421 TABLE public exercise_shares postgres
+335:476; 1259 28542 TABLE public fitness_goals postgres
+339:493; 1259 29517 TABLE public fitness_integration_audit_logs postgres
+341:492; 1259 29498 TABLE public fitness_integrations postgres
+343:425; 1259 26102 TABLE public fitness_progress postgres
+344:407; 1259 17877 TABLE public gym_goer_fitness_goals postgres
+345:406; 1259 17862 TABLE public gym_goer_profiles postgres
+346:494; 1259 29575 TABLE public imported_fitness_steps postgres
+350:491; 1259 29463 TABLE public imported_fitness_workouts postgres
+352:482; 1259 28983 TABLE public messages postgres
+353:462; 1259 27408 TABLE public notification_deliveries postgres
+354:429; 1259 26312 TABLE public notification_preferences postgres
+355:461; 1259 27333 TABLE public notifications postgres
+357:469; 1259 27880 TABLE public payment_refunds postgres
+360:419; 1259 25888 TABLE public paystack_webhook_events postgres
+361:473; 1259 28472 TABLE public personal_exercises postgres
+362:474; 1259 28490 TABLE public workout_exercises postgres
+363:475; 1259 28519 TABLE public workout_sets postgres
+364:472; 1259 28449 TABLE public workouts postgres
+366:479; 1259 28822 TABLE public progress_photo_shares postgres
+369:478; 1259 28801 TABLE public progress_photos postgres
+374:470; 1259 27925 TABLE public refund_audit_logs postgres
+376:499; 1259 29999 TABLE public refund_reviewers postgres
+378:500; 1259 30017 TABLE public refund_reviews postgres
+382:443; 1259 26562 TABLE public trainer_booking_completions postgres
+383:411; 1259 18015 TABLE public trainer_bookings postgres
+390:444; 1259 26590 TABLE public trainer_earnings_events postgres
+391:445; 1259 26617 TABLE public trainer_earnings_ledger postgres
+392:446; 1259 26657 TABLE public trainer_earnings_reconciliation postgres
+393:414; 1259 18902 TABLE public trainer_favourites postgres
+394:426; 1259 26120 TABLE public trainer_feedback postgres
+395:442; 1259 26534 TABLE public trainer_market_assignments postgres
+396:441; 1259 26514 TABLE public trainer_markets postgres
+397:410; 1259 17957 TABLE public trainer_packages postgres
+398:456; 1259 27105 TABLE public trainer_payout_accounts postgres
+399:459; 1259 27232 TABLE public trainer_payout_events postgres
+400:458; 1259 27191 TABLE public trainer_payout_items postgres
+401:457; 1259 27139 TABLE public trainer_payouts postgres
+402:409; 1259 17940 TABLE public trainer_pricing postgres
+403:408; 1259 17891 TABLE public trainer_profiles postgres
+404:463; 1259 27506 TABLE public trainer_qualifications postgres
+405:484; 1259 29028 TABLE public trainer_relationships postgres
+406:413; 1259 18856 TABLE public trainer_reviews postgres
+407:427; 1259 26243 TABLE public trainer_session_notes postgres
+408:464; 1259 27585 TABLE public trainer_session_rates postgres
+409:412; 1259 18839 TABLE public trainer_verifications postgres
+410:424; 1259 26076 TABLE public workout_logs postgres
+487:6611; 0 28892 TABLE DATA public achievement_shares postgres
+488:6564; 0 26031 TABLE DATA public assigned_workout_plans postgres
+489:6600; 0 27833 TABLE DATA public booking_cancellations postgres
+490:6572; 0 26379 TABLE DATA public booking_notification_event_sequences postgres
+491:6556; 0 18940 TABLE DATA public booking_payments postgres
+492:6598; 0 27779 TABLE DATA public cancellation_policies postgres
+493:6599; 0 27802 TABLE DATA public cancellation_policy_rules postgres
+494:6614; 0 29005 TABLE DATA public conversation_participants postgres
+495:6612; 0 28962 TABLE DATA public conversations postgres
+496:6569; 0 26289 TABLE DATA public device_push_tokens postgres
+497:6621; 0 29421 TABLE DATA public exercise_shares postgres
+498:6561; 0 25962 TABLE DATA public exercises postgres
+499:6608; 0 28542 TABLE DATA public fitness_goals postgres
+500:6624; 0 29517 TABLE DATA public fitness_integration_audit_logs postgres
+501:6623; 0 29498 TABLE DATA public fitness_integrations postgres
+502:6566; 0 26102 TABLE DATA public fitness_progress postgres
+503:6548; 0 17877 TABLE DATA public gym_goer_fitness_goals postgres
+504:6547; 0 17862 TABLE DATA public gym_goer_profiles postgres
+505:6625; 0 29575 TABLE DATA public imported_fitness_steps postgres
+506:6622; 0 29463 TABLE DATA public imported_fitness_workouts postgres
+507:6613; 0 28983 TABLE DATA public messages postgres
+508:6594; 0 27408 TABLE DATA public notification_deliveries postgres
+509:6571; 0 26329 TABLE DATA public notification_outbox postgres
+510:6570; 0 26312 TABLE DATA public notification_preferences postgres
+511:6593; 0 27333 TABLE DATA public notifications postgres
+512:6601; 0 27880 TABLE DATA public payment_refunds postgres
+513:6560; 0 25888 TABLE DATA public paystack_webhook_events postgres
+514:6605; 0 28472 TABLE DATA public personal_exercises postgres
+515:6545; 0 17733 TABLE DATA public profiles postgres
+516:6610; 0 28822 TABLE DATA public progress_photo_shares postgres
+517:6609; 0 28801 TABLE DATA public progress_photos postgres
+518:6602; 0 27925 TABLE DATA public refund_audit_logs postgres
+519:6630; 0 29999 TABLE DATA public refund_reviewers postgres
+520:6631; 0 30017 TABLE DATA public refund_reviews postgres
+521:6575; 0 26562 TABLE DATA public trainer_booking_completions postgres
+522:6552; 0 18015 TABLE DATA public trainer_bookings postgres
+523:6576; 0 26590 TABLE DATA public trainer_earnings_events postgres
+524:6577; 0 26617 TABLE DATA public trainer_earnings_ledger postgres
+525:6578; 0 26657 TABLE DATA public trainer_earnings_reconciliation postgres
+526:6555; 0 18902 TABLE DATA public trainer_favourites postgres
+527:6567; 0 26120 TABLE DATA public trainer_feedback postgres
+528:6574; 0 26534 TABLE DATA public trainer_market_assignments postgres
+529:6573; 0 26514 TABLE DATA public trainer_markets postgres
+530:6551; 0 17957 TABLE DATA public trainer_packages postgres
+531:6588; 0 27105 TABLE DATA public trainer_payout_accounts postgres
+532:6591; 0 27232 TABLE DATA public trainer_payout_events postgres
+533:6590; 0 27191 TABLE DATA public trainer_payout_items postgres
+534:6589; 0 27139 TABLE DATA public trainer_payouts postgres
+535:6550; 0 17940 TABLE DATA public trainer_pricing postgres
+536:6549; 0 17891 TABLE DATA public trainer_profiles postgres
+537:6595; 0 27506 TABLE DATA public trainer_qualifications postgres
+538:6615; 0 29028 TABLE DATA public trainer_relationships postgres
+539:6554; 0 18856 TABLE DATA public trainer_reviews postgres
+540:6568; 0 26243 TABLE DATA public trainer_session_notes postgres
+541:6596; 0 27585 TABLE DATA public trainer_session_rates postgres
+542:6553; 0 18839 TABLE DATA public trainer_verifications postgres
+543:6606; 0 28490 TABLE DATA public workout_exercises postgres
+544:6565; 0 26076 TABLE DATA public workout_logs postgres
+545:6563; 0 26003 TABLE DATA public workout_plan_exercises postgres
+546:6562; 0 25979 TABLE DATA public workout_plans postgres
+547:6607; 0 28519 TABLE DATA public workout_sets postgres
+548:6604; 0 28449 TABLE DATA public workouts postgres
+632:5831; 2606 28904 CONSTRAINT public achievement_shares achievement_shares_pkey postgres
+633:5833; 2606 28906 CONSTRAINT public achievement_shares achievement_shares_source_unique postgres
+634:5582; 2606 26049 CONSTRAINT public assigned_workout_plans assigned_plans_id_gym_goer_unique postgres
+635:5587; 2606 26047 CONSTRAINT public assigned_workout_plans assigned_workout_plans_pkey postgres
+636:5767; 2606 27855 CONSTRAINT public booking_cancellations booking_cancellations_booking_id_key postgres
+637:5770; 2606 27857 CONSTRAINT public booking_cancellations booking_cancellations_id_booking_unique postgres
+638:5773; 2606 27853 CONSTRAINT public booking_cancellations booking_cancellations_pkey postgres
+639:5623; 2606 26386 CONSTRAINT public booking_notification_event_sequences booking_notification_event_sequences_pkey postgres
+640:5546; 2606 27832 CONSTRAINT public booking_payments booking_payments_id_booking_unique postgres
+641:5550; 2606 18955 CONSTRAINT public booking_payments booking_payments_pkey postgres
+642:5552; 2606 18957 CONSTRAINT public booking_payments booking_payments_provider_reference_key postgres
+643:5758; 2606 27793 CONSTRAINT public cancellation_policies cancellation_policies_pkey postgres
+644:5760; 2606 27795 CONSTRAINT public cancellation_policies cancellation_policies_version_unique postgres
+645:5762; 2606 27815 CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_pkey postgres
+646:5765; 2606 27817 CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_window_unique postgres
+647:5847; 2606 29015 CONSTRAINT public conversation_participants conversation_participants_pkey postgres
+648:5849; 2606 29017 CONSTRAINT public conversation_participants conversation_participants_unique_user postgres
+649:5836; 2606 28970 CONSTRAINT public conversations conversations_pkey postgres
+650:5839; 2606 28972 CONSTRAINT public conversations conversations_unique_pair postgres
+651:5608; 2606 26304 CONSTRAINT public device_push_tokens device_push_tokens_expo_push_token_key postgres
+652:5610; 2606 26302 CONSTRAINT public device_push_tokens device_push_tokens_pkey postgres
+653:5878; 2606 29427 CONSTRAINT public exercise_shares exercise_shares_pkey postgres
+654:5880; 2606 29429 CONSTRAINT public exercise_shares exercise_shares_unique_exercise_gym_goer postgres
+655:5570; 2606 25973 CONSTRAINT public exercises exercises_pkey postgres
+656:5813; 2606 28558 CONSTRAINT public fitness_goals fitness_goals_pkey postgres
+657:5893; 2606 29529 CONSTRAINT public fitness_integration_audit_logs fitness_integration_audit_logs_pkey postgres
+658:5890; 2606 29510 CONSTRAINT public fitness_integrations fitness_integrations_pkey postgres
+659:5596; 2606 26114 CONSTRAINT public fitness_progress fitness_progress_pkey postgres
+660:5514; 2606 17885 CONSTRAINT public gym_goer_fitness_goals gym_goer_fitness_goals_pkey postgres
+661:5512; 2606 17871 CONSTRAINT public gym_goer_profiles gym_goer_profiles_pkey postgres
+662:5896; 2606 29590 CONSTRAINT public imported_fitness_steps imported_fitness_steps_pkey postgres
+663:5899; 2606 29592 CONSTRAINT public imported_fitness_steps imported_fitness_steps_user_provider_date_key postgres
+664:5884; 2606 29481 CONSTRAINT public imported_fitness_workouts imported_fitness_workouts_pkey postgres
+665:5886; 2606 29483 CONSTRAINT public imported_fitness_workouts imported_fitness_workouts_provider_identity_unique postgres
+666:5842; 2606 28992 CONSTRAINT public messages messages_pkey postgres
+667:5845; 2606 28994 CONSTRAINT public messages messages_sender_idempotency_unique postgres
+668:5739; 2606 27423 CONSTRAINT public notification_deliveries notification_deliveries_pkey postgres
+669:5741; 2606 27425 CONSTRAINT public notification_deliveries notification_deliveries_unique_device postgres
+670:5619; 2606 26354 CONSTRAINT public notification_outbox notification_outbox_idempotency_key_key postgres
+671:5621; 2606 26352 CONSTRAINT public notification_outbox notification_outbox_pkey postgres
+672:5614; 2606 26323 CONSTRAINT public notification_preferences notification_preferences_pkey postgres
+673:5731; 2606 27346 CONSTRAINT public notifications notifications_outbox_id_key postgres
+674:5733; 2606 27344 CONSTRAINT public notifications notifications_pkey postgres
+675:5776; 2606 27900 CONSTRAINT public payment_refunds payment_refunds_cancellation_id_key postgres
+676:5778; 2606 27904 CONSTRAINT public payment_refunds payment_refunds_idempotency_key_key postgres
+677:5780; 2606 27906 CONSTRAINT public payment_refunds payment_refunds_one_per_payment postgres
+678:5783; 2606 27898 CONSTRAINT public payment_refunds payment_refunds_pkey postgres
+679:5785; 2606 27902 CONSTRAINT public payment_refunds payment_refunds_provider_reference_key postgres
+680:5704; 2606 27125 CONSTRAINT public trainer_payout_accounts payout_accounts_composite_reference postgres
+681:5563; 2606 25900 CONSTRAINT public paystack_webhook_events paystack_webhook_events_event_key_key postgres
+682:5565; 2606 25898 CONSTRAINT public paystack_webhook_events paystack_webhook_events_pkey postgres
+683:5798; 2606 28484 CONSTRAINT public personal_exercises personal_exercises_pkey postgres
+684:5508; 2606 17743 CONSTRAINT public profiles profiles_pkey postgres
+685:5825; 2606 28832 CONSTRAINT public progress_photo_shares progress_photo_shares_photo_trainer_unique postgres
+686:5827; 2606 28830 CONSTRAINT public progress_photo_shares progress_photo_shares_pkey postgres
+687:5816; 2606 28815 CONSTRAINT public progress_photos progress_photos_id_user_unique postgres
+688:5818; 2606 28811 CONSTRAINT public progress_photos progress_photos_pkey postgres
+689:5820; 2606 28813 CONSTRAINT public progress_photos progress_photos_storage_path_key postgres
+690:5788; 2606 27935 CONSTRAINT public refund_audit_logs refund_audit_logs_pkey postgres
+691:5915; 2606 30009 CONSTRAINT public refund_reviewers refund_reviewers_pkey postgres
+692:5917; 2606 30029 CONSTRAINT public refund_reviews refund_reviews_pkey postgres
+693:5919; 2606 30031 CONSTRAINT public refund_reviews refund_reviews_refund_id_key postgres
+694:5641; 2606 26570 CONSTRAINT public trainer_booking_completions trainer_booking_completions_pkey postgres
+695:5524; 2606 18974 CONSTRAINT public trainer_bookings trainer_bookings_id_gym_goer_unique postgres
+696:5526; 2606 18719 CONSTRAINT public trainer_bookings trainer_bookings_no_overlapping_active_sessions postgres
+697:5528; 2606 18030 CONSTRAINT public trainer_bookings trainer_bookings_pkey postgres
+698:5645; 2606 26609 CONSTRAINT public trainer_earnings_events trainer_earnings_events_idempotency_key_key postgres
+699:5647; 2606 26607 CONSTRAINT public trainer_earnings_events trainer_earnings_events_pkey postgres
+700:5650; 2606 26634 CONSTRAINT public trainer_earnings_ledger trainer_earnings_ledger_payment_unique postgres
+701:5653; 2606 26632 CONSTRAINT public trainer_earnings_ledger trainer_earnings_ledger_pkey postgres
+702:5658; 2606 26670 CONSTRAINT public trainer_earnings_reconciliation trainer_earnings_reconciliation_pkey postgres
+703:5539; 2606 18908 CONSTRAINT public trainer_favourites trainer_favourites_pkey postgres
+704:5541; 2606 18910 CONSTRAINT public trainer_favourites trainer_favourites_unique_pair postgres
+705:5600; 2606 26131 CONSTRAINT public trainer_feedback trainer_feedback_pkey postgres
+706:5639; 2606 26544 CONSTRAINT public trainer_market_assignments trainer_market_assignments_pkey postgres
+707:5631; 2606 26531 CONSTRAINT public trainer_markets trainer_markets_market_code_key postgres
+708:5635; 2606 26529 CONSTRAINT public trainer_markets trainer_markets_pkey postgres
+709:5521; 2606 17969 CONSTRAINT public trainer_packages trainer_packages_pkey postgres
+710:5707; 2606 27123 CONSTRAINT public trainer_payout_accounts trainer_payout_accounts_pkey postgres
+711:5726; 2606 27246 CONSTRAINT public trainer_payout_events trainer_payout_events_pkey postgres
+712:5723; 2606 27203 CONSTRAINT public trainer_payout_items trainer_payout_items_pkey postgres
+713:5711; 2606 27160 CONSTRAINT public trainer_payouts trainer_payouts_composite_reference postgres
+714:5713; 2606 27158 CONSTRAINT public trainer_payouts trainer_payouts_pkey postgres
+715:5716; 2606 27162 CONSTRAINT public trainer_payouts trainer_payouts_request_unique postgres
+716:5518; 2606 17951 CONSTRAINT public trainer_pricing trainer_pricing_pkey postgres
+717:5516; 2606 17903 CONSTRAINT public trainer_profiles trainer_profiles_pkey postgres
+718:5743; 2606 27519 CONSTRAINT public trainer_qualifications trainer_qualifications_pkey postgres
+719:5853; 2606 29041 CONSTRAINT public trainer_relationships trainer_relationships_pkey postgres
+720:5856; 2606 29043 CONSTRAINT public trainer_relationships trainer_relationships_unique_pair postgres
+721:5535; 2606 18870 CONSTRAINT public trainer_reviews trainer_reviews_booking_id_key postgres
+722:5537; 2606 18868 CONSTRAINT public trainer_reviews trainer_reviews_pkey postgres
+723:5604; 2606 26255 CONSTRAINT public trainer_session_notes trainer_session_notes_booking_id_key postgres
+724:5606; 2606 26253 CONSTRAINT public trainer_session_notes trainer_session_notes_pkey postgres
+725:5747; 2606 27738 CONSTRAINT public trainer_session_rates trainer_session_rates_id_trainer_unique postgres
+726:5750; 2606 27606 CONSTRAINT public trainer_session_rates trainer_session_rates_pkey postgres
+727:5531; 2606 18849 CONSTRAINT public trainer_verifications trainer_verifications_pkey postgres
+728:5801; 2606 28503 CONSTRAINT public workout_exercises workout_exercises_order_unique postgres
+729:5804; 2606 28501 CONSTRAINT public workout_exercises workout_exercises_pkey postgres
+730:5592; 2606 26091 CONSTRAINT public workout_logs workout_logs_id_gym_goer_unique postgres
+731:5594; 2606 26089 CONSTRAINT public workout_logs workout_logs_pkey postgres
+732:5577; 2606 26020 CONSTRAINT public workout_plan_exercises workout_plan_exercises_day_order_unique postgres
+733:5579; 2606 26018 CONSTRAINT public workout_plan_exercises workout_plan_exercises_pkey postgres
+734:5572; 2606 25997 CONSTRAINT public workout_plans workout_plans_id_trainer_unique postgres
+735:5574; 2606 25995 CONSTRAINT public workout_plans workout_plans_pkey postgres
+736:5809; 2606 28536 CONSTRAINT public workout_sets workout_sets_number_unique postgres
+737:5811; 2606 28534 CONSTRAINT public workout_sets workout_sets_pkey postgres
+738:5793; 2606 28466 CONSTRAINT public workouts workouts_pkey postgres
+852:5828; 1259 28918 INDEX public achievement_shares_active_trainer_idx postgres
+853:5829; 1259 28917 INDEX public achievement_shares_owner_idx postgres
+854:5583; 1259 26157 INDEX public assigned_workout_plans_booking_idx postgres
+855:5584; 1259 26155 INDEX public assigned_workout_plans_gym_goer_status_idx postgres
+856:5585; 1259 26075 INDEX public assigned_workout_plans_one_active_per_client postgres
+857:5588; 1259 26156 INDEX public assigned_workout_plans_trainer_status_idx postgres
+858:5768; 1259 27878 INDEX public booking_cancellations_cancelled_by_idx postgres
+859:5771; 1259 27879 INDEX public booking_cancellations_payment_id_idx postgres
+860:5542; 1259 18968 INDEX public booking_payments_booking_id_idx postgres
+861:5543; 1259 18969 INDEX public booking_payments_gym_goer_id_idx postgres
+862:5544; 1259 18981 INDEX public booking_payments_gym_goer_idempotency_unique postgres
+863:5547; 1259 18982 INDEX public booking_payments_one_pending_per_booking postgres
+864:5548; 1259 18972 INDEX public booking_payments_one_successful_per_booking postgres
+865:5553; 1259 18970 INDEX public booking_payments_status_idx postgres
+866:5756; 1259 27801 INDEX public cancellation_policies_one_active_idx postgres
+867:5763; 1259 27823 INDEX public cancellation_policy_rules_policy_idx postgres
+868:5850; 1259 29056 INDEX public conversation_participants_user_idx postgres
+869:5834; 1259 29054 INDEX public conversations_gym_goer_updated_idx postgres
+870:5837; 1259 29055 INDEX public conversations_trainer_updated_idx postgres
+871:5568; 1259 26152 INDEX public exercises_created_by_idx postgres
+872:5814; 1259 28581 INDEX public fitness_goals_user_status_idx postgres
+873:5894; 1259 29535 INDEX public fitness_integration_audit_user_provider_idx postgres
+874:5891; 1259 29516 INDEX public fitness_integrations_provider_status_idx postgres
+875:5597; 1259 26160 INDEX public fitness_progress_user_metric_date_idx postgres
+876:5611; 1259 26311 INDEX public idx_device_push_tokens_active postgres
+877:5612; 1259 26310 INDEX public idx_device_push_tokens_user_active postgres
+878:5881; 1259 29445 INDEX public idx_exercise_shares_gym_goer postgres
+879:5882; 1259 29446 INDEX public idx_exercise_shares_trainer postgres
+880:5736; 1259 27437 INDEX public idx_notification_deliveries_device postgres
+881:5737; 1259 27436 INDEX public idx_notification_deliveries_notification_status postgres
+882:5615; 1259 26360 INDEX public idx_notification_outbox_pending_due postgres
+883:5616; 1259 26362 INDEX public idx_notification_outbox_processing_lock postgres
+884:5617; 1259 26361 INDEX public idx_notification_outbox_recipient postgres
+885:5519; 1259 17975 INDEX public idx_trainer_packages_trainer_id postgres
+886:5532; 1259 18887 INDEX public idx_trainer_reviews_gym_goer postgres
+887:5533; 1259 18886 INDEX public idx_trainer_reviews_trainer_created postgres
+888:5602; 1259 26271 INDEX public idx_trainer_session_notes_trainer_client postgres
+889:5897; 1259 29598 INDEX public imported_fitness_steps_user_date_idx postgres
+890:5900; 1259 29599 INDEX public imported_fitness_steps_user_provider_idx postgres
+891:5887; 1259 29490 INDEX public imported_fitness_workouts_user_provider_idx postgres
+892:5888; 1259 29489 INDEX public imported_fitness_workouts_user_started_idx postgres
+893:5840; 1259 29057 INDEX public messages_conversation_created_idx postgres
+894:5843; 1259 29058 INDEX public messages_sender_created_idx postgres
+895:5729; 1259 27359 INDEX public notifications_entity_idx postgres
+896:5734; 1259 27357 INDEX public notifications_user_created_at_idx postgres
+897:5735; 1259 27358 INDEX public notifications_user_unread_idx postgres
+898:5774; 1259 27922 INDEX public payment_refunds_booking_id_idx postgres
+899:5781; 1259 27923 INDEX public payment_refunds_payment_id_idx postgres
+900:5786; 1259 27924 INDEX public payment_refunds_status_idx postgres
+901:5566; 1259 25901 INDEX public paystack_webhook_events_reference_idx postgres
+902:5567; 1259 25902 INDEX public paystack_webhook_events_status_idx postgres
+903:5799; 1259 28576 INDEX public personal_exercises_user_name_idx postgres
+904:5822; 1259 28848 INDEX public progress_photo_shares_active_trainer_idx postgres
+905:5823; 1259 28849 INDEX public progress_photo_shares_owner_idx postgres
+906:5821; 1259 28821 INDEX public progress_photos_user_date_idx postgres
+907:5789; 1259 27946 INDEX public refund_audit_logs_refund_id_idx postgres
+908:5913; 1259 30048 INDEX public refund_reviewers_active_type_idx postgres
+909:5920; 1259 30049 INDEX public refund_reviews_reviewer_date_idx postgres
+910:5642; 1259 26586 INDEX public trainer_booking_completions_trainer_date_idx postgres
+911:5522; 1259 27830 INDEX public trainer_bookings_cancellation_policy_version_idx postgres
+912:5529; 1259 27749 INDEX public trainer_bookings_session_rate_id_idx postgres
+913:5643; 1259 26616 INDEX public trainer_earnings_events_booking_idx postgres
+914:5648; 1259 26615 INDEX public trainer_earnings_events_ready_idx postgres
+915:5651; 1259 27104 INDEX public trainer_earnings_ledger_payout_reference_uidx postgres
+916:5654; 1259 26655 INDEX public trainer_earnings_ledger_trainer_date_idx postgres
+917:5655; 1259 26656 INDEX public trainer_earnings_ledger_trainer_eligible_idx postgres
+918:5656; 1259 26686 INDEX public trainer_earnings_reconciliation_open_issue_unique postgres
+919:5598; 1259 26161 INDEX public trainer_feedback_gym_goer_date_idx postgres
+920:5601; 1259 26162 INDEX public trainer_feedback_trainer_date_idx postgres
+921:5636; 1259 26561 INDEX public trainer_market_assignments_market_idx postgres
+922:5637; 1259 26560 INDEX public trainer_market_assignments_one_current_market postgres
+923:5632; 1259 27102 INDEX public trainer_markets_payout_country_currency_uidx postgres
+924:5633; 1259 27103 INDEX public trainer_markets_payout_currency_uidx postgres
+925:5705; 1259 27137 INDEX public trainer_payout_accounts_default_uidx postgres
+926:5708; 1259 27136 INDEX public trainer_payout_accounts_provider_ref_uidx postgres
+927:5709; 1259 27138 INDEX public trainer_payout_accounts_trainer_idx postgres
+928:5724; 1259 27257 INDEX public trainer_payout_events_payout_created_idx postgres
+929:5719; 1259 27229 INDEX public trainer_payout_items_active_ledger_uidx postgres
+930:5720; 1259 27231 INDEX public trainer_payout_items_ledger_idx postgres
+931:5721; 1259 27230 INDEX public trainer_payout_items_payout_idx postgres
+932:5714; 1259 27188 INDEX public trainer_payouts_provider_ref_uidx postgres
+933:5717; 1259 27190 INDEX public trainer_payouts_status_eligible_idx postgres
+934:5718; 1259 27189 INDEX public trainer_payouts_trainer_created_idx postgres
+935:5744; 1259 27525 INDEX public trainer_qualifications_trainer_idx postgres
+936:5851; 1259 29059 INDEX public trainer_relationships_gym_goer_status_idx postgres
+937:5854; 1259 29060 INDEX public trainer_relationships_trainer_status_idx postgres
+938:5745; 1259 27614 INDEX public trainer_session_rates_discovery_idx postgres
+939:5748; 1259 27612 INDEX public trainer_session_rates_one_default_idx postgres
+940:5751; 1259 27613 INDEX public trainer_session_rates_trainer_idx postgres
+941:5802; 1259 28579 INDEX public workout_exercises_personal_exercise_idx postgres
+942:5805; 1259 28578 INDEX public workout_exercises_shared_exercise_idx postgres
+943:5806; 1259 28577 INDEX public workout_exercises_workout_order_idx postgres
+944:5589; 1259 26159 INDEX public workout_logs_assignment_idx postgres
+945:5590; 1259 26158 INDEX public workout_logs_gym_goer_created_idx postgres
+946:5580; 1259 26154 INDEX public workout_plan_exercises_plan_day_idx postgres
+947:5575; 1259 26153 INDEX public workout_plans_trainer_status_idx postgres
+948:5807; 1259 28580 INDEX public workout_sets_exercise_set_idx postgres
+949:5794; 1259 28573 INDEX public workouts_user_date_idx postgres
+950:5795; 1259 28574 INDEX public workouts_user_status_idx postgres
+951:5796; 1259 28575 INDEX public workouts_user_type_date_idx postgres
+1007:6167; 2620 28927 TRIGGER public achievement_shares achievement_shares_prevent_snapshot_mutation postgres
+1008:6152; 2620 27957 TRIGGER public booking_cancellations booking_cancellations_append_only postgres
+1009:6128; 2620 26689 TRIGGER public booking_payments booking_payments_enqueue_earnings_event postgres
+1010:6148; 2620 27950 TRIGGER public cancellation_policies cancellation_policies_guard_active postgres
+1011:6149; 2620 27952 TRIGGER public cancellation_policies cancellation_policies_validate_activation_insert postgres
+1012:6150; 2620 27953 TRIGGER public cancellation_policies cancellation_policies_validate_activation_update postgres
+1013:6151; 2620 27948 TRIGGER public cancellation_policy_rules cancellation_policy_rules_guard postgres
+1014:6168; 2620 29067 TRIGGER public conversations conversations_create_participants postgres
+1015:6121; 2620 18933 TRIGGER public trainer_bookings enforce_trainer_booking_transitions postgres
+1016:6122; 2620 26393 TRIGGER public trainer_bookings enqueue_booking_notification_after_insert postgres
+1017:6123; 2620 26394 TRIGGER public trainer_bookings enqueue_booking_notification_after_update postgres
+1018:6153; 2620 27990 TRIGGER public payment_refunds enqueue_booking_refund_notification_after_change postgres
+1019:6129; 2620 26378 TRIGGER public booking_payments enqueue_payment_notification postgres
+1020:6131; 2620 27329 TRIGGER public workout_logs enqueue_post_session_followup_after_completion postgres
+1021:6132; 2620 27326 TRIGGER public trainer_feedback enqueue_trainer_feedback_notification_after_insert postgres
+1022:6130; 2620 27325 TRIGGER public assigned_workout_plans enqueue_workout_assignment_notification_after_insert postgres
+1023:6164; 2620 28925 TRIGGER public fitness_goals fitness_goals_revoke_achievement_shares postgres
+1024:6165; 2620 28567 TRIGGER public fitness_goals fitness_goals_set_updated_at postgres
+1025:6169; 2620 29537 TRIGGER public fitness_integration_audit_logs fitness_integration_audit_logs_append_only postgres
+1026:6154; 2620 27988 TRIGGER public payment_refunds increment_refund_status_version_before_update postgres
+1027:6155; 2620 27962 TRIGGER public payment_refunds payment_refunds_status_transition postgres
+1028:6156; 2620 27960 TRIGGER public payment_refunds payment_refunds_validate_insert postgres
+1029:6160; 2620 28570 TRIGGER public personal_exercises personal_exercises_prevent_owner_change postgres
+1030:6161; 2620 28566 TRIGGER public personal_exercises personal_exercises_set_updated_at postgres
+1031:6120; 2620 17753 TRIGGER public profiles protect_profile_role postgres
+1032:6157; 2620 27958 TRIGGER public refund_audit_logs refund_audit_logs_append_only postgres
+1033:6170; 2620 30016 TRIGGER public refund_reviewers refund_reviewers_set_updated_at postgres
+1034:6171; 2620 30043 TRIGGER public refund_reviews refund_reviews_prevent_mutation postgres
+1035:6133; 2620 26373 TRIGGER public device_push_tokens set_device_push_tokens_updated_at postgres
+1036:6143; 2620 27438 TRIGGER public notification_deliveries set_notification_deliveries_updated_at postgres
+1037:6135; 2620 26375 TRIGGER public notification_outbox set_notification_outbox_updated_at postgres
+1038:6134; 2620 26374 TRIGGER public notification_preferences set_notification_preferences_updated_at postgres
+1039:6166; 2620 28851 TRIGGER public progress_photos set_progress_photo_updated_at postgres
+1040:6144; 2620 27537 TRIGGER public trainer_qualifications sync_trainer_qualification_arrays postgres
+1041:6145; 2620 27620 TRIGGER public trainer_session_rates sync_trainer_session_rate_legacy_pricing postgres
+1042:6124; 2620 27955 TRIGGER public trainer_bookings trainer_bookings_cancellation_policy_snapshot_immutable postgres
+1043:6125; 2620 26588 TRIGGER public trainer_bookings trainer_bookings_capture_completion postgres
+1044:6126; 2620 26688 TRIGGER public trainer_bookings trainer_bookings_enqueue_earnings_event postgres
+1045:6137; 2620 26691 TRIGGER public trainer_earnings_ledger trainer_earnings_ledger_immutable postgres
+1046:6136; 2620 26533 TRIGGER public trainer_markets trainer_markets_validate_timezone postgres
+1047:6140; 2620 27262 TRIGGER public trainer_payout_items trainer_payout_allocation_validate postgres
+1048:6142; 2620 27259 TRIGGER public trainer_payout_events trainer_payout_events_immutable postgres
+1049:6141; 2620 27268 TRIGGER public trainer_payout_items trainer_payout_items_reconcile postgres
+1050:6139; 2620 27265 TRIGGER public trainer_payouts trainer_payout_reconcile postgres
+1051:6146; 2620 27627 TRIGGER public trainer_session_rates trainer_session_rates_clear_inactive_default postgres
+1052:6147; 2620 27993 TRIGGER public trainer_session_rates trainer_session_rates_set_updated_at postgres
+1053:6127; 2620 18770 TRIGGER public trainer_bookings validate_trainer_booking_availability postgres
+1054:6162; 2620 28572 TRIGGER public workout_exercises workout_exercises_validate_owner postgres
+1055:6163; 2620 28924 TRIGGER public workout_sets workout_sets_revoke_achievement_shares postgres
+1056:6158; 2620 28569 TRIGGER public workouts workouts_prevent_owner_change postgres
+1057:6159; 2620 28565 TRIGGER public workouts workouts_set_updated_at postgres
+1104:6084; 2606 28907 FK CONSTRAINT public achievement_shares achievement_shares_owner_id_fkey postgres
+1105:6085; 2606 28912 FK CONSTRAINT public achievement_shares achievement_shares_trainer_id_fkey postgres
+1106:5990; 2606 26070 FK CONSTRAINT public assigned_workout_plans assigned_plans_booking_owner_fk postgres
+1107:5991; 2606 26065 FK CONSTRAINT public assigned_workout_plans assigned_plans_plan_trainer_fk postgres
+1108:5992; 2606 26055 FK CONSTRAINT public assigned_workout_plans assigned_workout_plans_gym_goer_id_fkey postgres
+1109:5993; 2606 26060 FK CONSTRAINT public assigned_workout_plans assigned_workout_plans_payment_id_fkey postgres
+1110:5994; 2606 26050 FK CONSTRAINT public assigned_workout_plans assigned_workout_plans_trainer_id_fkey postgres
+1111:6062; 2606 27858 FK CONSTRAINT public booking_cancellations booking_cancellations_booking_id_fkey postgres
+1112:6063; 2606 27863 FK CONSTRAINT public booking_cancellations booking_cancellations_cancelled_by_fkey postgres
+1113:6064; 2606 27873 FK CONSTRAINT public booking_cancellations booking_cancellations_payment_booking_fkey postgres
+1114:6065; 2606 27868 FK CONSTRAINT public booking_cancellations booking_cancellations_policy_version_id_fkey postgres
+1115:6008; 2606 26387 FK CONSTRAINT public booking_notification_event_sequences booking_notification_event_sequences_booking_id_fkey postgres
+1116:5981; 2606 18958 FK CONSTRAINT public booking_payments booking_payments_booking_id_fkey postgres
+1117:5982; 2606 18975 FK CONSTRAINT public booking_payments booking_payments_booking_owner_fkey postgres
+1118:5983; 2606 18963 FK CONSTRAINT public booking_payments booking_payments_gym_goer_id_fkey postgres
+1119:5984; 2606 25882 FK CONSTRAINT public booking_payments booking_payments_superseded_by_fkey postgres
+1120:6060; 2606 27796 FK CONSTRAINT public cancellation_policies cancellation_policies_created_by_fkey postgres
+1121:6061; 2606 27818 FK CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_policy_id_fkey postgres
+1122:6090; 2606 29018 FK CONSTRAINT public conversation_participants conversation_participants_conversation_id_fkey postgres
+1123:6091; 2606 29023 FK CONSTRAINT public conversation_participants conversation_participants_user_id_fkey postgres
+1124:6086; 2606 28973 FK CONSTRAINT public conversations conversations_gym_goer_id_fkey postgres
+1125:6087; 2606 28978 FK CONSTRAINT public conversations conversations_trainer_id_fkey postgres
+1126:6005; 2606 26305 FK CONSTRAINT public device_push_tokens device_push_tokens_user_id_fkey postgres
+1127:6097; 2606 29430 FK CONSTRAINT public exercise_shares exercise_shares_exercise_id_fkey postgres
+1128:6098; 2606 29440 FK CONSTRAINT public exercise_shares exercise_shares_gym_goer_id_fkey postgres
+1129:6099; 2606 29435 FK CONSTRAINT public exercise_shares exercise_shares_trainer_id_fkey postgres
+1130:5986; 2606 25974 FK CONSTRAINT public exercises exercises_created_by_fkey postgres
+1131:6077; 2606 28666 FK CONSTRAINT public fitness_goals fitness_goals_exercise_id_fkey postgres
+1132:6078; 2606 28671 FK CONSTRAINT public fitness_goals fitness_goals_personal_exercise_id_fkey postgres
+1133:6079; 2606 28559 FK CONSTRAINT public fitness_goals fitness_goals_user_id_fkey postgres
+1134:6102; 2606 29530 FK CONSTRAINT public fitness_integration_audit_logs fitness_integration_audit_logs_user_id_fkey postgres
+1135:6101; 2606 29511 FK CONSTRAINT public fitness_integrations fitness_integrations_user_id_fkey postgres
+1136:5997; 2606 26115 FK CONSTRAINT public fitness_progress fitness_progress_user_id_fkey postgres
+1137:5967; 2606 17886 FK CONSTRAINT public gym_goer_fitness_goals gym_goer_fitness_goals_user_id_fkey postgres
+1138:5966; 2606 17872 FK CONSTRAINT public gym_goer_profiles gym_goer_profiles_user_id_fkey postgres
+1139:6103; 2606 29593 FK CONSTRAINT public imported_fitness_steps imported_fitness_steps_user_id_fkey postgres
+1140:6100; 2606 29484 FK CONSTRAINT public imported_fitness_workouts imported_fitness_workouts_user_id_fkey postgres
+1141:6088; 2606 28995 FK CONSTRAINT public messages messages_conversation_id_fkey postgres
+1142:6089; 2606 29000 FK CONSTRAINT public messages messages_sender_id_fkey postgres
+1143:6054; 2606 27431 FK CONSTRAINT public notification_deliveries notification_deliveries_device_push_token_id_fkey postgres
+1144:6055; 2606 27426 FK CONSTRAINT public notification_deliveries notification_deliveries_notification_id_fkey postgres
+1145:6007; 2606 26355 FK CONSTRAINT public notification_outbox notification_outbox_recipient_id_fkey postgres
+1146:6006; 2606 26324 FK CONSTRAINT public notification_preferences notification_preferences_user_id_fkey postgres
+1147:6052; 2606 27347 FK CONSTRAINT public notifications notifications_outbox_id_fkey postgres
+1148:6053; 2606 27352 FK CONSTRAINT public notifications notifications_user_id_fkey postgres
+1149:6066; 2606 27912 FK CONSTRAINT public payment_refunds payment_refunds_cancellation_booking_fkey postgres
+1150:6067; 2606 27907 FK CONSTRAINT public payment_refunds payment_refunds_initiated_by_fkey postgres
+1151:6068; 2606 27917 FK CONSTRAINT public payment_refunds payment_refunds_payment_booking_fkey postgres
+1152:6037; 2606 27131 FK CONSTRAINT public trainer_payout_accounts payout_accounts_market_reference postgres
+1153:6044; 2606 27224 FK CONSTRAINT public trainer_payout_items payout_items_ledger_reference postgres
+1154:6045; 2606 27219 FK CONSTRAINT public trainer_payout_items payout_items_payout_reference postgres
+1155:6072; 2606 28485 FK CONSTRAINT public personal_exercises personal_exercises_user_id_fkey postgres
+1156:5964; 2606 17744 FK CONSTRAINT public profiles profiles_id_fkey postgres
+1157:6081; 2606 28833 FK CONSTRAINT public progress_photo_shares progress_photo_shares_owner_id_fkey postgres
+1158:6082; 2606 28843 FK CONSTRAINT public progress_photo_shares progress_photo_shares_photo_owner_fkey postgres
+1159:6083; 2606 28838 FK CONSTRAINT public progress_photo_shares progress_photo_shares_trainer_id_fkey postgres
+1160:6080; 2606 28816 FK CONSTRAINT public progress_photos progress_photos_user_id_fkey postgres
+1161:6069; 2606 27941 FK CONSTRAINT public refund_audit_logs refund_audit_logs_actor_id_fkey postgres
+1162:6070; 2606 27936 FK CONSTRAINT public refund_audit_logs refund_audit_logs_refund_id_fkey postgres
+1163:6104; 2606 30010 FK CONSTRAINT public refund_reviewers refund_reviewers_user_id_fkey postgres
+1164:6105; 2606 30032 FK CONSTRAINT public refund_reviews refund_reviews_refund_id_fkey postgres
+1165:6106; 2606 30037 FK CONSTRAINT public refund_reviews refund_reviews_reviewer_id_fkey postgres
+1166:6012; 2606 26571 FK CONSTRAINT public trainer_booking_completions trainer_booking_completions_booking_id_fkey postgres
+1167:6013; 2606 26581 FK CONSTRAINT public trainer_booking_completions trainer_booking_completions_market_id_fkey postgres
+1168:6014; 2606 26576 FK CONSTRAINT public trainer_booking_completions trainer_booking_completions_trainer_id_fkey postgres
+1169:5971; 2606 27824 FK CONSTRAINT public trainer_bookings trainer_bookings_cancellation_policy_version_fkey postgres
+1170:5972; 2606 18031 FK CONSTRAINT public trainer_bookings trainer_bookings_gym_goer_id_fkey postgres
+1171:5973; 2606 27739 FK CONSTRAINT public trainer_bookings trainer_bookings_session_rate_trainer_fkey postgres
+1172:5974; 2606 18036 FK CONSTRAINT public trainer_bookings trainer_bookings_trainer_id_fkey postgres
+1173:6015; 2606 26610 FK CONSTRAINT public trainer_earnings_events trainer_earnings_events_booking_id_fkey postgres
+1174:6016; 2606 26635 FK CONSTRAINT public trainer_earnings_ledger trainer_earnings_ledger_booking_id_fkey postgres
+1175:6017; 2606 26650 FK CONSTRAINT public trainer_earnings_ledger trainer_earnings_ledger_market_id_fkey postgres
+1176:6018; 2606 26640 FK CONSTRAINT public trainer_earnings_ledger trainer_earnings_ledger_payment_id_fkey postgres
+1177:6019; 2606 26645 FK CONSTRAINT public trainer_earnings_ledger trainer_earnings_ledger_trainer_id_fkey postgres
+1178:6020; 2606 26671 FK CONSTRAINT public trainer_earnings_reconciliation trainer_earnings_reconciliation_booking_id_fkey postgres
+1179:6021; 2606 26676 FK CONSTRAINT public trainer_earnings_reconciliation trainer_earnings_reconciliation_payment_id_fkey postgres
+1180:6022; 2606 26681 FK CONSTRAINT public trainer_earnings_reconciliation trainer_earnings_reconciliation_resolved_by_fkey postgres
+1181:5979; 2606 18911 FK CONSTRAINT public trainer_favourites trainer_favourites_gym_goer_id_fkey postgres
+1182:5980; 2606 18916 FK CONSTRAINT public trainer_favourites trainer_favourites_trainer_id_fkey postgres
+1183:5998; 2606 26142 FK CONSTRAINT public trainer_feedback trainer_feedback_assignment_owner_fk postgres
+1184:5999; 2606 26137 FK CONSTRAINT public trainer_feedback trainer_feedback_gym_goer_id_fkey postgres
+1185:6000; 2606 26132 FK CONSTRAINT public trainer_feedback trainer_feedback_trainer_id_fkey postgres
+1186:6001; 2606 26147 FK CONSTRAINT public trainer_feedback trainer_feedback_workout_owner_fk postgres
+1187:6009; 2606 26555 FK CONSTRAINT public trainer_market_assignments trainer_market_assignments_assigned_by_fkey postgres
+1188:6010; 2606 26550 FK CONSTRAINT public trainer_market_assignments trainer_market_assignments_market_id_fkey postgres
+1189:6011; 2606 26545 FK CONSTRAINT public trainer_market_assignments trainer_market_assignments_trainer_id_fkey postgres
+1190:5970; 2606 17970 FK CONSTRAINT public trainer_packages trainer_packages_trainer_id_fkey postgres
+1191:6038; 2606 27126 FK CONSTRAINT public trainer_payout_accounts trainer_payout_accounts_trainer_id_fkey postgres
+1192:6049; 2606 27252 FK CONSTRAINT public trainer_payout_events trainer_payout_events_actor_user_id_fkey postgres
+1193:6050; 2606 27247 FK CONSTRAINT public trainer_payout_events trainer_payout_events_payout_id_fkey postgres
+1194:6046; 2606 27209 FK CONSTRAINT public trainer_payout_items trainer_payout_items_market_id_fkey postgres
+1195:6047; 2606 27214 FK CONSTRAINT public trainer_payout_items trainer_payout_items_released_by_fkey postgres
+1196:6048; 2606 27204 FK CONSTRAINT public trainer_payout_items trainer_payout_items_trainer_id_fkey postgres
+1197:6039; 2606 27183 FK CONSTRAINT public trainer_payouts trainer_payouts_account_reference postgres
+1198:6040; 2606 27168 FK CONSTRAINT public trainer_payouts trainer_payouts_approved_by_fkey postgres
+1199:6041; 2606 27178 FK CONSTRAINT public trainer_payouts trainer_payouts_market_reference postgres
+1200:6042; 2606 27173 FK CONSTRAINT public trainer_payouts trainer_payouts_rejected_by_fkey postgres
+1201:6043; 2606 27163 FK CONSTRAINT public trainer_payouts trainer_payouts_trainer_id_fkey postgres
+1202:5969; 2606 17952 FK CONSTRAINT public trainer_pricing trainer_pricing_user_id_fkey postgres
+1203:5968; 2606 17904 FK CONSTRAINT public trainer_profiles trainer_profiles_user_id_fkey postgres
+1204:6056; 2606 27520 FK CONSTRAINT public trainer_qualifications trainer_qualifications_trainer_id_fkey postgres
+1205:6092; 2606 29044 FK CONSTRAINT public trainer_relationships trainer_relationships_gym_goer_id_fkey postgres
+1206:6093; 2606 29049 FK CONSTRAINT public trainer_relationships trainer_relationships_trainer_id_fkey postgres
+1207:5976; 2606 18871 FK CONSTRAINT public trainer_reviews trainer_reviews_booking_id_fkey postgres
+1208:5977; 2606 18881 FK CONSTRAINT public trainer_reviews trainer_reviews_gym_goer_id_fkey postgres
+1209:5978; 2606 18876 FK CONSTRAINT public trainer_reviews trainer_reviews_trainer_id_fkey postgres
+1210:6002; 2606 26256 FK CONSTRAINT public trainer_session_notes trainer_session_notes_booking_id_fkey postgres
+1211:6003; 2606 26266 FK CONSTRAINT public trainer_session_notes trainer_session_notes_gym_goer_id_fkey postgres
+1212:6004; 2606 26261 FK CONSTRAINT public trainer_session_notes trainer_session_notes_trainer_id_fkey postgres
+1213:6057; 2606 27607 FK CONSTRAINT public trainer_session_rates trainer_session_rates_trainer_id_fkey postgres
+1214:5975; 2606 18850 FK CONSTRAINT public trainer_verifications trainer_verifications_trainer_id_fkey postgres
+1215:6073; 2606 28509 FK CONSTRAINT public workout_exercises workout_exercises_exercise_id_fkey postgres
+1216:6074; 2606 28514 FK CONSTRAINT public workout_exercises workout_exercises_personal_exercise_id_fkey postgres
+1217:6075; 2606 28504 FK CONSTRAINT public workout_exercises workout_exercises_workout_id_fkey postgres
+1218:5995; 2606 26097 FK CONSTRAINT public workout_logs workout_logs_assignment_owner_fk postgres
+1219:5996; 2606 26092 FK CONSTRAINT public workout_logs workout_logs_gym_goer_id_fkey postgres
+1220:5988; 2606 26026 FK CONSTRAINT public workout_plan_exercises workout_plan_exercises_exercise_id_fkey postgres
+1221:5989; 2606 26021 FK CONSTRAINT public workout_plan_exercises workout_plan_exercises_workout_plan_id_fkey postgres
+1222:5987; 2606 25998 FK CONSTRAINT public workout_plans workout_plans_trainer_id_fkey postgres
+1223:6076; 2606 28537 FK CONSTRAINT public workout_sets workout_sets_workout_exercise_id_fkey postgres
+1224:6071; 2606 28467 FK CONSTRAINT public workouts workouts_user_id_fkey postgres
+1263:6430; 3256 18855 POLICY public trainer_verifications Authenticated users can read trainer verification postgres
+1264:6422; 3256 18042 POLICY public trainer_bookings Booking participants can view their bookings postgres
+1265:6494; 3256 29061 POLICY public conversations Conversation participants can view conversations postgres
+1266:6496; 3256 29063 POLICY public messages Conversation participants can view messages postgres
+1267:6433; 3256 18922 POLICY public trainer_favourites Gym-goers can add their own favourites postgres
+1268:6434; 3256 18923 POLICY public trainer_favourites Gym-goers can remove their own favourites postgres
+1269:6431; 3256 18898 POLICY public trainer_reviews Gym-goers can review completed bookings postgres
+1270:6429; 3256 18760 POLICY public profiles Gym-goers can view published trainer profiles postgres
+1271:6432; 3256 18921 POLICY public trainer_favourites Gym-goers can view their own favourites postgres
+1272:6435; 3256 18971 POLICY public booking_payments Gym-goers can view their own payments postgres
+1273:6442; 3256 26227 POLICY public workout_logs Gym-goers create own workout logs postgres
+1274:6444; 3256 26237 POLICY public workout_logs Gym-goers delete own workout logs postgres
+1275:6443; 3256 26228 POLICY public workout_logs Gym-goers update own workout logs postgres
+1276:6493; 3256 28919 POLICY public achievement_shares Gym-goers view their own achievement shares postgres
+1277:6489; 3256 28853 POLICY public progress_photos Owners can create their own progress photo metadata postgres
+1278:6490; 3256 28854 POLICY public progress_photos Owners can update their own progress photo metadata postgres
+1279:6488; 3256 28852 POLICY public progress_photos Owners can view their own progress photo metadata postgres
+1280:6491; 3256 28856 POLICY public progress_photo_shares Owners can view their own progress photo shares postgres
+1281:6498; 3256 29448 POLICY public exercises Read global own and actively shared exercises postgres
+1282:6423; 3256 18895 POLICY public trainer_reviews Read reviews for published trainers postgres
+1283:6497; 3256 29065 POLICY public trainer_relationships Relationship participants can view relationships postgres
+1284:6465; 3256 27529 POLICY public trainer_qualifications Trainers can delete their own qualifications postgres
+1285:6474; 3256 27618 POLICY public trainer_session_rates Trainers can delete their own session rates postgres
+1286:6463; 3256 27527 POLICY public trainer_qualifications Trainers can insert their own qualifications postgres
+1287:6471; 3256 27616 POLICY public trainer_session_rates Trainers can insert their own session rates postgres
+1288:6421; 3256 17977 POLICY public trainer_packages Trainers can manage their own packages postgres
+1289:6420; 3256 17976 POLICY public trainer_pricing Trainers can manage their own pricing postgres
+1290:6475; 3256 27776 POLICY public trainer_bookings Trainers can update their assigned bookings postgres
+1291:6464; 3256 27528 POLICY public trainer_qualifications Trainers can update their own qualifications postgres
+1292:6473; 3256 27617 POLICY public trainer_session_rates Trainers can update their own session rates postgres
+1293:6450; 3256 26280 POLICY public profiles Trainers can view profiles of their booked clients postgres
+1294:6462; 3256 27526 POLICY public trainer_qualifications Trainers can view their own qualifications postgres
+1295:6470; 3256 27615 POLICY public trainer_session_rates Trainers can view their own session rates postgres
+1296:6458; 3256 27309 POLICY public trainer_feedback Trainers create feedback for their own clients postgres
+1297:6447; 3256 26273 POLICY public trainer_session_notes Trainers create notes for completed sessions postgres
+1298:6419; 3256 17911 POLICY public trainer_profiles Trainers manage their own profiles postgres
+1299:6437; 3256 26173 POLICY public workout_plan_exercises Trainers read own plan exercises postgres
+1300:6436; 3256 26172 POLICY public workout_plans Trainers read own workout plans postgres
+1301:6446; 3256 26272 POLICY public trainer_session_notes Trainers read their own session notes postgres
+1302:6449; 3256 26278 POLICY public trainer_feedback Trainers update their own client feedback postgres
+1303:6459; 3256 27311 POLICY public trainer_feedback Trainers update their own feedback postgres
+1304:6448; 3256 26274 POLICY public trainer_session_notes Trainers update their own session notes postgres
+1305:6415; 3256 17750 POLICY public profiles Users can insert their own profile postgres
+1306:6461; 3256 27361 POLICY public notifications Users can update their own notification read status postgres
+1307:6416; 3256 17751 POLICY public profiles Users can update their own profile postgres
+1308:6495; 3256 29062 POLICY public conversation_participants Users can view their own conversation participation postgres
+1309:6460; 3256 27360 POLICY public notifications Users can view their own notifications postgres
+1310:6414; 3256 17749 POLICY public profiles Users can view their own profile postgres
+1311:6485; 3256 28593 POLICY public fitness_progress Users create their own fitness measurements postgres
+1312:6456; 3256 26368 POLICY public notification_preferences Users create their own notification preferences postgres
+1313:6487; 3256 28596 POLICY public fitness_progress Users delete their own fitness measurements postgres
+1314:6482; 3256 28586 POLICY public workout_exercises Users manage exercises in their own workouts postgres
+1315:6483; 3256 28588 POLICY public workout_sets Users manage sets in their own workouts postgres
+1316:6418; 3256 17910 POLICY public gym_goer_fitness_goals Users manage their own fitness goals postgres
+1317:6417; 3256 17909 POLICY public gym_goer_profiles Users manage their own gym-goer profiles postgres
+1318:6484; 3256 28591 POLICY public fitness_goals Users manage their own measurable fitness goals postgres
+1319:6481; 3256 28584 POLICY public personal_exercises Users manage their own personal exercises postgres
+1320:6480; 3256 28582 POLICY public workouts Users manage their own personal workouts postgres
+1321:6439; 3256 26177 POLICY public workout_logs Users read authorised workout logs postgres
+1322:6440; 3256 26179 POLICY public fitness_progress Users read own fitness progress postgres
+1323:6441; 3256 26180 POLICY public trainer_feedback Users read relevant trainer feedback postgres
+1324:6499; 3256 29491 POLICY public imported_fitness_workouts Users read their own imported fitness workouts postgres
+1325:6454; 3256 26367 POLICY public notification_preferences Users read their own notification preferences postgres
+1326:6445; 3256 26363 POLICY public device_push_tokens Users read their own push tokens postgres
+1327:6438; 3256 26175 POLICY public assigned_workout_plans Users read their workout assignments postgres
+1328:6451; 3256 26364 POLICY public device_push_tokens Users register their own push tokens postgres
+1329:6453; 3256 26366 POLICY public device_push_tokens Users remove their own push tokens postgres
+1330:6486; 3256 28594 POLICY public fitness_progress Users update their own fitness measurements postgres
+1331:6457; 3256 26369 POLICY public notification_preferences Users update their own notification preferences postgres
+1332:6452; 3256 26365 POLICY public device_push_tokens Users update their own push tokens postgres
+1333:6400; 0 28892 ROW SECURITY public achievement_shares postgres
+1334:6363; 0 26031 ROW SECURITY public assigned_workout_plans postgres
+1335:6390; 0 27833 ROW SECURITY public booking_cancellations postgres
+1336:6478; 3256 27965 POLICY public booking_cancellations booking_cancellations_read_participant postgres
+1337:6371; 0 26379 ROW SECURITY public booking_notification_event_sequences postgres
+1338:6356; 0 18940 ROW SECURITY public booking_payments postgres
+1339:6388; 0 27779 ROW SECURITY public cancellation_policies postgres
+1340:6476; 3256 27963 POLICY public cancellation_policies cancellation_policies_read_active postgres
+1341:6389; 0 27802 ROW SECURITY public cancellation_policy_rules postgres
+1342:6477; 3256 27964 POLICY public cancellation_policy_rules cancellation_policy_rules_read_active postgres
+1343:6403; 0 29005 ROW SECURITY public conversation_participants postgres
+1344:6401; 0 28962 ROW SECURITY public conversations postgres
+1345:6368; 0 26289 ROW SECURITY public device_push_tokens postgres
+1346:6407; 0 29421 ROW SECURITY public exercise_shares postgres
+1347:6360; 0 25962 ROW SECURITY public exercises postgres
+1348:6397; 0 28542 ROW SECURITY public fitness_goals postgres
+1349:6410; 0 29517 ROW SECURITY public fitness_integration_audit_logs postgres
+1350:6409; 0 29498 ROW SECURITY public fitness_integrations postgres
+1351:6500; 3256 29538 POLICY public fitness_integrations fitness_integrations_read_own postgres
+1352:6365; 0 26102 ROW SECURITY public fitness_progress postgres
+1353:6348; 0 17877 ROW SECURITY public gym_goer_fitness_goals postgres
+1354:6347; 0 17862 ROW SECURITY public gym_goer_profiles postgres
+1355:6411; 0 29575 ROW SECURITY public imported_fitness_steps postgres
+1356:6501; 3256 29600 POLICY public imported_fitness_steps imported_fitness_steps_read_own postgres
+1357:6408; 0 29463 ROW SECURITY public imported_fitness_workouts postgres
+1358:6402; 0 28983 ROW SECURITY public messages postgres
+1359:6385; 0 27408 ROW SECURITY public notification_deliveries postgres
+1360:6370; 0 26329 ROW SECURITY public notification_outbox postgres
+1361:6369; 0 26312 ROW SECURITY public notification_preferences postgres
+1362:6384; 0 27333 ROW SECURITY public notifications postgres
+1363:6391; 0 27880 ROW SECURITY public payment_refunds postgres
+1364:6479; 3256 27966 POLICY public payment_refunds payment_refunds_read_participant postgres
+1365:6359; 0 25888 ROW SECURITY public paystack_webhook_events postgres
+1366:6394; 0 28472 ROW SECURITY public personal_exercises postgres
+1367:6346; 0 17733 ROW SECURITY public profiles postgres
+1368:6399; 0 28822 ROW SECURITY public progress_photo_shares postgres
+1369:6398; 0 28801 ROW SECURITY public progress_photos postgres
+1370:6392; 0 27925 ROW SECURITY public refund_audit_logs postgres
+1371:6412; 0 29999 ROW SECURITY public refund_reviewers postgres
+1372:6413; 0 30017 ROW SECURITY public refund_reviews postgres
+1373:6374; 0 26562 ROW SECURITY public trainer_booking_completions postgres
+1374:6352; 0 18015 ROW SECURITY public trainer_bookings postgres
+1375:6375; 0 26590 ROW SECURITY public trainer_earnings_events postgres
+1376:6376; 0 26617 ROW SECURITY public trainer_earnings_ledger postgres
+1377:6377; 0 26657 ROW SECURITY public trainer_earnings_reconciliation postgres
+1378:6355; 0 18902 ROW SECURITY public trainer_favourites postgres
+1379:6366; 0 26120 ROW SECURITY public trainer_feedback postgres
+1380:6373; 0 26534 ROW SECURITY public trainer_market_assignments postgres
+1381:6372; 0 26514 ROW SECURITY public trainer_markets postgres
+1382:6351; 0 17957 ROW SECURITY public trainer_packages postgres
+1383:6379; 0 27105 ROW SECURITY public trainer_payout_accounts postgres
+1384:6382; 0 27232 ROW SECURITY public trainer_payout_events postgres
+1385:6381; 0 27191 ROW SECURITY public trainer_payout_items postgres
+1386:6380; 0 27139 ROW SECURITY public trainer_payouts postgres
+1387:6350; 0 17940 ROW SECURITY public trainer_pricing postgres
+1388:6349; 0 17891 ROW SECURITY public trainer_profiles postgres
+1389:6386; 0 27506 ROW SECURITY public trainer_qualifications postgres
+1390:6404; 0 29028 ROW SECURITY public trainer_relationships postgres
+1391:6354; 0 18856 ROW SECURITY public trainer_reviews postgres
+1392:6367; 0 26243 ROW SECURITY public trainer_session_notes postgres
+1393:6387; 0 27585 ROW SECURITY public trainer_session_rates postgres
+1394:6353; 0 18839 ROW SECURITY public trainer_verifications postgres
+1395:6395; 0 28490 ROW SECURITY public workout_exercises postgres
+1396:6364; 0 26076 ROW SECURITY public workout_logs postgres
+1397:6362; 0 26003 ROW SECURITY public workout_plan_exercises postgres
+1398:6361; 0 25979 ROW SECURITY public workout_plans postgres
+1399:6396; 0 28519 ROW SECURITY public workout_sets postgres
+1400:6393; 0 28449 ROW SECURITY public workouts postgres
+1426:6504; 6106 29076 PUBLICATION TABLE public supabase_realtime messages postgres

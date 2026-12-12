@@ -1,0 +1,2 @@
+pg_restore: connecting to database for restore
+pg_restore: creating FUNCTION "public.capture_trainer_booking_completion()"

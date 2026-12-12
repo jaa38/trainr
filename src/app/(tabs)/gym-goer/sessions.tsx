@@ -87,6 +87,19 @@ type BookingRefund = {
   updated_at: string;
 };
 
+type BookingRefundRequest = {
+  id: string;
+  booking_id: string;
+  cancellation_id: string;
+  payment_id: string;
+  requested_amount: number | string;
+  currency: string;
+  request_status: 'awaiting_review' | 'approved' | 'rejected';
+  payment_refund_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type PaymentFunctionResponse = {
   paymentId?: string;
   bookingId?: string;
@@ -140,6 +153,18 @@ function formatRefundStatus(status: BookingRefund['refund_status']) {
     failed: 'Refund failed',
     rejected: 'Refund rejected',
     reversed: 'Refund reversed',
+  };
+
+  return labels[status];
+}
+
+function formatRefundRequestStatus(
+  status: BookingRefundRequest['request_status'],
+) {
+  const labels: Record<BookingRefundRequest['request_status'], string> = {
+    awaiting_review: 'Awaiting review',
+    approved: 'Approved',
+    rejected: 'Refund rejected',
   };
 
   return labels[status];
@@ -201,6 +226,9 @@ export default function SessionsScreen() {
   const [refundsByBooking, setRefundsByBooking] = useState<
     Map<string, BookingRefund>
   >(new Map());
+  const [refundRequestsByBooking, setRefundRequestsByBooking] = useState<
+    Map<string, BookingRefundRequest>
+  >(new Map());
   const [cancellationsByBooking, setCancellationsByBooking] = useState<
     Map<string, BookingCancellation>
   >(new Map());
@@ -212,6 +240,8 @@ export default function SessionsScreen() {
   const [refundRequestCancellation, setRefundRequestCancellation] =
     useState<BookingCancellation | null>(null);
   const [refundReason, setRefundReason] = useState('');
+  const [refundRequestIdempotencyKey, setRefundRequestIdempotencyKey] =
+    useState<string | null>(null);
   const [submittingRefundBookingId, setSubmittingRefundBookingId] =
     useState<string | null>(null);
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
@@ -243,6 +273,7 @@ export default function SessionsScreen() {
         setPaymentStatuses(new Map());
         setPayments([]);
         setRefundsByBooking(new Map());
+        setRefundRequestsByBooking(new Map());
         setCancellationsByBooking(new Map());
         setRefundHistoryStatus('available');
         setReviewedBookingIds(new Set());
@@ -362,6 +393,37 @@ export default function SessionsScreen() {
         }
 
         if (bookingIds.length > 0) {
+          const { data: requestRows, error: requestsError } = await supabase
+            .from('refund_requests')
+            .select(
+              'id, booking_id, cancellation_id, payment_id, requested_amount, currency, request_status, payment_refund_id, created_at, updated_at',
+            )
+            .in('booking_id', bookingIds)
+            .order('created_at', { ascending: false });
+
+          if (requestsError) {
+            console.error(
+              '[Sessions] Unable to load refund requests:',
+              requestsError,
+            );
+            refundHistoryAvailable = false;
+          } else {
+            const latestRequestsByBooking =
+              new Map<string, BookingRefundRequest>();
+
+            for (const row of (requestRows ?? []) as BookingRefundRequest[]) {
+              if (!latestRequestsByBooking.has(row.booking_id)) {
+                latestRequestsByBooking.set(row.booking_id, row);
+              }
+            }
+
+            setRefundRequestsByBooking(latestRequestsByBooking);
+          }
+        } else {
+          setRefundRequestsByBooking(new Map());
+        }
+
+        if (bookingIds.length > 0) {
           const { data: cancellationRows, error: cancellationsError } =
             await supabase
               .from('booking_cancellations')
@@ -437,6 +499,10 @@ export default function SessionsScreen() {
       !cancellation.refund_eligible ||
       !cancellation.payment_id ||
       refundsByBooking.has(booking.id) ||
+      (
+        refundRequestsByBooking.get(booking.id) !== undefined &&
+        refundRequestsByBooking.get(booking.id)?.request_status !== 'rejected'
+      ) ||
       submittingRefundBookingId !== null
     ) {
       return;
@@ -445,6 +511,7 @@ export default function SessionsScreen() {
     setRefundRequestBooking(booking);
     setRefundRequestCancellation(cancellation);
     setRefundReason('');
+    setRefundRequestIdempotencyKey(createIdempotencyKey());
   };
 
   const closeRefundRequest = () => {
@@ -453,6 +520,7 @@ export default function SessionsScreen() {
     setRefundRequestBooking(null);
     setRefundRequestCancellation(null);
     setRefundReason('');
+    setRefundRequestIdempotencyKey(null);
   };
 
   const handleSubmitRefundRequest = async () => {
@@ -467,6 +535,7 @@ export default function SessionsScreen() {
       booking.status !== 'cancelled' ||
       !cancellation.refund_eligible ||
       !cancellation.payment_id ||
+      !refundRequestIdempotencyKey ||
       reason.length === 0 ||
       reason.length > 500 ||
       submittingRefundBookingId !== null
@@ -474,7 +543,13 @@ export default function SessionsScreen() {
       return;
     }
 
-    if (refundsByBooking.has(booking.id)) {
+    if (
+      refundsByBooking.has(booking.id) ||
+      (
+        refundRequestsByBooking.get(booking.id) !== undefined &&
+        refundRequestsByBooking.get(booking.id)?.request_status !== 'rejected'
+      )
+    ) {
       Alert.alert(
         'Refund already requested',
         'A refund request already exists for this booking.',
@@ -489,6 +564,7 @@ export default function SessionsScreen() {
       const { error } = await supabase.rpc('initiate_booking_refund', {
         p_cancellation_id: cancellation.id,
         p_refund_reason: reason,
+        p_idempotency_key: refundRequestIdempotencyKey,
       });
 
       if (error) throw error;
@@ -496,6 +572,7 @@ export default function SessionsScreen() {
       setRefundRequestBooking(null);
       setRefundRequestCancellation(null);
       setRefundReason('');
+      setRefundRequestIdempotencyKey(null);
 
       await loadBookings(true);
 
@@ -1527,8 +1604,11 @@ export default function SessionsScreen() {
 
                             {(() => {
                               const refund = refundsByBooking.get(payment.booking_id);
+                              const refundRequest = refundRequestsByBooking.get(
+                                payment.booking_id,
+                              );
 
-                              if (!refund) return null;
+                              if (!refund && !refundRequest) return null;
 
                               return (
                                 <View
@@ -1558,7 +1638,11 @@ export default function SessionsScreen() {
                                     variant="body"
                                     color={colors.text.primary}
                                   >
-                                    {formatRefundStatus(refund.refund_status)}
+                                    {refund
+                                        ? formatRefundStatus(refund.refund_status)
+                                        : formatRefundRequestStatus(
+                                            refundRequest!.request_status,
+                                          )}
                                   </AppText>
 
                                   <AppText
@@ -1572,8 +1656,11 @@ export default function SessionsScreen() {
                                     color={colors.text.primary}
                                   >
                                     {formatMoney(
-                                      Number(refund.refund_amount),
-                                      refund.currency,
+                                      Number(
+                                        refund?.refund_amount ??
+                                          refundRequest!.requested_amount,
+                                      ),
+                                      refund?.currency ?? refundRequest!.currency,
                                     )}
                                   </AppText>
 
@@ -1587,10 +1674,12 @@ export default function SessionsScreen() {
                                     variant="body"
                                     color={colors.text.primary}
                                   >
-                                    {formatDate(refund.created_at)}
+                                    {formatDate(
+                                      refund?.created_at ?? refundRequest!.created_at,
+                                    )}
                                   </AppText>
 
-                                  {refund.provider_reference ? (
+                                  {refund?.provider_reference ? (
                                     <>
                                       <AppText
                                         variant="caption"
@@ -1976,6 +2065,9 @@ export default function SessionsScreen() {
                         (() => {
                           const cancellation = cancellationsByBooking.get(booking.id);
                           const refund = refundsByBooking.get(booking.id);
+                          const refundRequest = refundRequestsByBooking.get(
+                            booking.id,
+                          );
 
                           return (
                             <View
@@ -2009,21 +2101,25 @@ export default function SessionsScreen() {
                                     </AppText>
                                   </View>
 
-                                  {refund ? (
+                                  {refund || refundRequest ? (
                                     <View style={{ gap: spacing.xs }}>
                                       <AppText variant="caption" color={colors.text.secondary}>
                                         REFUND REQUEST STATUS
                                       </AppText>
                                       <AppText variant="body" color={colors.text.primary}>
-                                        {formatRefundStatus(refund.refund_status)}
+                                        {refund
+                                        ? formatRefundStatus(refund.refund_status)
+                                        : formatRefundRequestStatus(
+                                            refundRequest!.request_status,
+                                          )}
                                       </AppText>
-                                      {refund.provider_reference ? (
+                                      {refund?.provider_reference ? (
                                         <AppText variant="caption" color={colors.text.secondary}>
                                           Reference: {refund.provider_reference}
                                         </AppText>
                                       ) : null}
                                     </View>
-                                  ) : cancellation.payment_id ? (
+                                  ) : cancellation.payment_id && !refundRequest ? (
                                     refundHistoryStatus === 'available' ? (
                                       <Button
                                         fullWidth

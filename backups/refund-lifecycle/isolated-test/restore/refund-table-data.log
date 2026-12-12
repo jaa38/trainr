@@ -1,0 +1,46 @@
+pg_restore: connecting to database for restore
+pg_restore: disabling triggers for booking_cancellations
+pg_restore: processing data for table "public.booking_cancellations"
+pg_restore: enabling triggers for booking_cancellations
+pg_restore: disabling triggers for booking_payments
+pg_restore: processing data for table "public.booking_payments"
+pg_restore: enabling triggers for booking_payments
+pg_restore: disabling triggers for cancellation_policies
+pg_restore: processing data for table "public.cancellation_policies"
+pg_restore: enabling triggers for cancellation_policies
+pg_restore: disabling triggers for cancellation_policy_rules
+pg_restore: processing data for table "public.cancellation_policy_rules"
+pg_restore: enabling triggers for cancellation_policy_rules
+pg_restore: disabling triggers for gym_goer_profiles
+pg_restore: processing data for table "public.gym_goer_profiles"
+pg_restore: enabling triggers for gym_goer_profiles
+pg_restore: disabling triggers for notification_outbox
+pg_restore: processing data for table "public.notification_outbox"
+pg_restore: enabling triggers for notification_outbox
+pg_restore: disabling triggers for notifications
+pg_restore: processing data for table "public.notifications"
+pg_restore: enabling triggers for notifications
+pg_restore: disabling triggers for payment_refunds
+pg_restore: processing data for table "public.payment_refunds"
+pg_restore: enabling triggers for payment_refunds
+pg_restore: disabling triggers for profiles
+pg_restore: processing data for table "public.profiles"
+pg_restore: enabling triggers for profiles
+pg_restore: disabling triggers for refund_audit_logs
+pg_restore: processing data for table "public.refund_audit_logs"
+pg_restore: enabling triggers for refund_audit_logs
+pg_restore: disabling triggers for refund_reviewers
+pg_restore: processing data for table "public.refund_reviewers"
+pg_restore: enabling triggers for refund_reviewers
+pg_restore: disabling triggers for refund_reviews
+pg_restore: processing data for table "public.refund_reviews"
+pg_restore: enabling triggers for refund_reviews
+pg_restore: disabling triggers for trainer_bookings
+pg_restore: processing data for table "public.trainer_bookings"
+pg_restore: enabling triggers for trainer_bookings
+pg_restore: disabling triggers for trainer_profiles
+pg_restore: processing data for table "public.trainer_profiles"
+pg_restore: enabling triggers for trainer_profiles
+pg_restore: disabling triggers for trainer_session_rates
+pg_restore: processing data for table "public.trainer_session_rates"
+pg_restore: enabling triggers for trainer_session_rates

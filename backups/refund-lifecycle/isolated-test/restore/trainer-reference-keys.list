@@ -1,0 +1,4 @@
+; Restore original trainer reference keys
+5516; 2606 17903 CONSTRAINT public trainer_profiles trainer_profiles_pkey postgres
+5747; 2606 27738 CONSTRAINT public trainer_session_rates trainer_session_rates_id_trainer_unique postgres
+5750; 2606 27606 CONSTRAINT public trainer_session_rates trainer_session_rates_pkey postgres

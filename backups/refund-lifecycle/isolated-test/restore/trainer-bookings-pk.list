@@ -1,0 +1,2 @@
+; Restore missing trainer_bookings primary key
+5528; 2606 18030 CONSTRAINT public trainer_bookings trainer_bookings_pkey postgres

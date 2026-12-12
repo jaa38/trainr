@@ -1,0 +1,188 @@
+;
+; Archive created at 2026-12-11 16:17:38 WAT
+;     dbname: trainr_restore_test
+;     TOC Entries: 177
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+;     Integer: 4 bytes
+;     Offset: 8 bytes
+;     Dumped from database version: 17.11 (Homebrew)
+;     Dumped by pg_dump version: 17.11 (Homebrew)
+;
+;
+; Selected TOC Entries:
+;
+7; 2615 16389 SCHEMA - auth daniel
+2; 3079 16676 EXTENSION - btree_gist 
+4493; 0 0 COMMENT - EXTENSION btree_gist 
+245; 1255 16614 FUNCTION auth uid() daniel
+312; 1255 16615 FUNCTION public cancel_trainer_booking(uuid, text, text) daniel
+447; 1255 17524 FUNCTION public capture_trainer_booking_completion() daniel
+370; 1255 16617 FUNCTION public enforce_payment_refund_status_transition() daniel
+361; 1255 17497 FUNCTION public enforce_trainer_booking_transitions() daniel
+299; 1255 17498 FUNCTION public enqueue_booking_notification() daniel
+346; 1255 16618 FUNCTION public enqueue_booking_refund_notification() daniel
+439; 1255 17500 FUNCTION public guard_active_cancellation_policy() daniel
+300; 1255 17501 FUNCTION public guard_published_cancellation_policy_rules() daniel
+446; 1255 16619 FUNCTION public increment_refund_status_version() daniel
+252; 1255 16620 FUNCTION public initiate_booking_refund(uuid, text) daniel
+298; 1255 16621 FUNCTION public prevent_refund_review_mutation() daniel
+338; 1255 17502 FUNCTION public protect_booking_cancellation_policy_snapshot() daniel
+303; 1255 16622 FUNCTION public reject_financial_history_mutation() daniel
+391; 1255 17503 FUNCTION public set_notification_updated_at() daniel
+357; 1255 17504 FUNCTION public set_refund_reviewer_updated_at() daniel
+277; 1255 17505 FUNCTION public validate_cancellation_policy_activation() daniel
+342; 1255 16623 FUNCTION public validate_payment_refund_insert() daniel
+281; 1255 17506 FUNCTION public validate_trainer_booking_availability() daniel
+221; 1259 16422 TABLE public booking_cancellations daniel
+234; 1259 17511 TABLE public booking_notification_event_sequences daniel
+222; 1259 16441 TABLE public booking_payments daniel
+223; 1259 16458 TABLE public cancellation_policies daniel
+224; 1259 16471 TABLE public cancellation_policy_rules daniel
+225; 1259 16483 TABLE public gym_goer_profiles daniel
+219; 1259 16390 TABLE public notification_outbox daniel
+226; 1259 16500 TABLE public notifications daniel
+227; 1259 16510 TABLE public payment_refunds daniel
+220; 1259 16412 TABLE public profiles daniel
+228; 1259 16529 TABLE public refund_audit_logs daniel
+229; 1259 16538 TABLE public refund_reviewers daniel
+230; 1259 16547 TABLE public refund_reviews daniel
+231; 1259 16558 TABLE public trainer_bookings daniel
+232; 1259 16578 TABLE public trainer_profiles daniel
+233; 1259 16593 TABLE public trainer_session_rates daniel
+4473; 0 16422 TABLE DATA public booking_cancellations daniel
+4486; 0 17511 TABLE DATA public booking_notification_event_sequences daniel
+4474; 0 16441 TABLE DATA public booking_payments daniel
+4475; 0 16458 TABLE DATA public cancellation_policies daniel
+4476; 0 16471 TABLE DATA public cancellation_policy_rules daniel
+4477; 0 16483 TABLE DATA public gym_goer_profiles daniel
+4471; 0 16390 TABLE DATA public notification_outbox daniel
+4478; 0 16500 TABLE DATA public notifications daniel
+4479; 0 16510 TABLE DATA public payment_refunds daniel
+4472; 0 16412 TABLE DATA public profiles daniel
+4480; 0 16529 TABLE DATA public refund_audit_logs daniel
+4481; 0 16538 TABLE DATA public refund_reviewers daniel
+4482; 0 16547 TABLE DATA public refund_reviews daniel
+4483; 0 16558 TABLE DATA public trainer_bookings daniel
+4484; 0 16578 TABLE DATA public trainer_profiles daniel
+4485; 0 16593 TABLE DATA public trainer_session_rates daniel
+4186; 2606 16627 CONSTRAINT public booking_cancellations booking_cancellations_booking_id_key daniel
+4189; 2606 16629 CONSTRAINT public booking_cancellations booking_cancellations_id_booking_unique daniel
+4192; 2606 16631 CONSTRAINT public booking_cancellations booking_cancellations_pkey daniel
+4261; 2606 17518 CONSTRAINT public booking_notification_event_sequences booking_notification_event_sequences_pkey daniel
+4197; 2606 16633 CONSTRAINT public booking_payments booking_payments_id_booking_unique daniel
+4201; 2606 16635 CONSTRAINT public booking_payments booking_payments_pkey daniel
+4203; 2606 16637 CONSTRAINT public booking_payments booking_payments_provider_reference_key daniel
+4207; 2606 16639 CONSTRAINT public cancellation_policies cancellation_policies_pkey daniel
+4209; 2606 16641 CONSTRAINT public cancellation_policies cancellation_policies_version_unique daniel
+4211; 2606 16643 CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_pkey daniel
+4214; 2606 16645 CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_window_unique daniel
+4180; 2606 16647 CONSTRAINT public notification_outbox notification_outbox_idempotency_key_key daniel
+4182; 2606 16649 CONSTRAINT public notification_outbox notification_outbox_pkey daniel
+4217; 2606 16651 CONSTRAINT public notifications notifications_outbox_id_key daniel
+4219; 2606 16653 CONSTRAINT public notifications notifications_pkey daniel
+4224; 2606 16655 CONSTRAINT public payment_refunds payment_refunds_cancellation_id_key daniel
+4226; 2606 16657 CONSTRAINT public payment_refunds payment_refunds_idempotency_key_key daniel
+4228; 2606 16659 CONSTRAINT public payment_refunds payment_refunds_one_per_payment daniel
+4231; 2606 16661 CONSTRAINT public payment_refunds payment_refunds_pkey daniel
+4233; 2606 16663 CONSTRAINT public payment_refunds payment_refunds_provider_reference_key daniel
+4184; 2606 16665 CONSTRAINT public profiles profiles_pkey daniel
+4236; 2606 16667 CONSTRAINT public refund_audit_logs refund_audit_logs_pkey daniel
+4240; 2606 16669 CONSTRAINT public refund_reviewers refund_reviewers_pkey daniel
+4242; 2606 16671 CONSTRAINT public refund_reviews refund_reviews_pkey daniel
+4244; 2606 16673 CONSTRAINT public refund_reviews refund_reviews_refund_id_key daniel
+4248; 2606 16675 CONSTRAINT public trainer_bookings trainer_bookings_id_gym_goer_unique daniel
+4250; 2606 17327 CONSTRAINT public trainer_bookings trainer_bookings_no_overlapping_active_sessions daniel
+4252; 2606 17353 CONSTRAINT public trainer_bookings trainer_bookings_pkey daniel
+4255; 2606 17355 CONSTRAINT public trainer_profiles trainer_profiles_pkey daniel
+4257; 2606 17357 CONSTRAINT public trainer_session_rates trainer_session_rates_id_trainer_unique daniel
+4259; 2606 17359 CONSTRAINT public trainer_session_rates trainer_session_rates_pkey daniel
+4187; 1259 17328 INDEX public booking_cancellations_cancelled_by_idx daniel
+4190; 1259 17329 INDEX public booking_cancellations_payment_id_idx daniel
+4193; 1259 17330 INDEX public booking_payments_booking_id_idx daniel
+4194; 1259 17331 INDEX public booking_payments_gym_goer_id_idx daniel
+4195; 1259 17332 INDEX public booking_payments_gym_goer_idempotency_unique daniel
+4198; 1259 17333 INDEX public booking_payments_one_pending_per_booking daniel
+4199; 1259 17334 INDEX public booking_payments_one_successful_per_booking daniel
+4204; 1259 17335 INDEX public booking_payments_status_idx daniel
+4205; 1259 17336 INDEX public cancellation_policies_one_active_idx daniel
+4212; 1259 17337 INDEX public cancellation_policy_rules_policy_idx daniel
+4176; 1259 17338 INDEX public idx_notification_outbox_pending_due daniel
+4177; 1259 17339 INDEX public idx_notification_outbox_processing_lock daniel
+4178; 1259 17340 INDEX public idx_notification_outbox_recipient daniel
+4215; 1259 17341 INDEX public notifications_entity_idx daniel
+4220; 1259 17342 INDEX public notifications_user_created_at_idx daniel
+4221; 1259 17343 INDEX public notifications_user_unread_idx daniel
+4222; 1259 17344 INDEX public payment_refunds_booking_id_idx daniel
+4229; 1259 17345 INDEX public payment_refunds_payment_id_idx daniel
+4234; 1259 17346 INDEX public payment_refunds_status_idx daniel
+4237; 1259 17347 INDEX public refund_audit_logs_refund_id_idx daniel
+4238; 1259 17348 INDEX public refund_reviewers_active_type_idx daniel
+4245; 1259 17349 INDEX public refund_reviews_reviewer_date_idx daniel
+4246; 1259 17350 INDEX public trainer_bookings_cancellation_policy_version_idx daniel
+4253; 1259 17351 INDEX public trainer_bookings_session_rate_id_idx daniel
+4288; 2620 17525 TRIGGER public booking_cancellations booking_cancellations_append_only daniel
+4289; 2620 17526 TRIGGER public cancellation_policies cancellation_policies_guard_active daniel
+4290; 2620 17527 TRIGGER public cancellation_policies cancellation_policies_validate_activation_insert daniel
+4291; 2620 17528 TRIGGER public cancellation_policies cancellation_policies_validate_activation_update daniel
+4292; 2620 17529 TRIGGER public cancellation_policy_rules cancellation_policy_rules_guard daniel
+4300; 2620 17530 TRIGGER public trainer_bookings enforce_trainer_booking_transitions daniel
+4301; 2620 17531 TRIGGER public trainer_bookings enqueue_booking_notification_after_insert daniel
+4302; 2620 17532 TRIGGER public trainer_bookings enqueue_booking_notification_after_update daniel
+4293; 2620 17533 TRIGGER public payment_refunds enqueue_booking_refund_notification_after_change daniel
+4294; 2620 17534 TRIGGER public payment_refunds increment_refund_status_version_before_update daniel
+4295; 2620 17535 TRIGGER public payment_refunds payment_refunds_status_transition daniel
+4296; 2620 17536 TRIGGER public payment_refunds payment_refunds_validate_insert daniel
+4297; 2620 17537 TRIGGER public refund_audit_logs refund_audit_logs_append_only daniel
+4298; 2620 17538 TRIGGER public refund_reviewers refund_reviewers_set_updated_at daniel
+4299; 2620 17539 TRIGGER public refund_reviews refund_reviews_prevent_mutation daniel
+4303; 2620 17540 TRIGGER public trainer_bookings trainer_bookings_cancellation_policy_snapshot_immutable daniel
+4304; 2620 17541 TRIGGER public trainer_bookings trainer_bookings_capture_completion daniel
+4305; 2620 17542 TRIGGER public trainer_bookings validate_trainer_booking_availability daniel
+4263; 2606 17360 FK CONSTRAINT public booking_cancellations booking_cancellations_booking_id_fkey daniel
+4264; 2606 17365 FK CONSTRAINT public booking_cancellations booking_cancellations_cancelled_by_fkey daniel
+4265; 2606 17370 FK CONSTRAINT public booking_cancellations booking_cancellations_payment_booking_fkey daniel
+4266; 2606 17375 FK CONSTRAINT public booking_cancellations booking_cancellations_policy_version_id_fkey daniel
+4287; 2606 17519 FK CONSTRAINT public booking_notification_event_sequences booking_notification_event_sequences_booking_id_fkey daniel
+4267; 2606 17380 FK CONSTRAINT public booking_payments booking_payments_booking_id_fkey daniel
+4268; 2606 17385 FK CONSTRAINT public booking_payments booking_payments_booking_owner_fkey daniel
+4269; 2606 17390 FK CONSTRAINT public booking_payments booking_payments_gym_goer_id_fkey daniel
+4270; 2606 17395 FK CONSTRAINT public booking_payments booking_payments_superseded_by_fkey daniel
+4271; 2606 17400 FK CONSTRAINT public cancellation_policies cancellation_policies_created_by_fkey daniel
+4272; 2606 17405 FK CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_policy_id_fkey daniel
+4262; 2606 17410 FK CONSTRAINT public notification_outbox notification_outbox_recipient_id_fkey daniel
+4273; 2606 17415 FK CONSTRAINT public notifications notifications_outbox_id_fkey daniel
+4274; 2606 17420 FK CONSTRAINT public notifications notifications_user_id_fkey daniel
+4275; 2606 17425 FK CONSTRAINT public payment_refunds payment_refunds_cancellation_booking_fkey daniel
+4276; 2606 17430 FK CONSTRAINT public payment_refunds payment_refunds_initiated_by_fkey daniel
+4277; 2606 17435 FK CONSTRAINT public payment_refunds payment_refunds_payment_booking_fkey daniel
+4278; 2606 17440 FK CONSTRAINT public refund_audit_logs refund_audit_logs_actor_id_fkey daniel
+4279; 2606 17445 FK CONSTRAINT public refund_audit_logs refund_audit_logs_refund_id_fkey daniel
+4280; 2606 17450 FK CONSTRAINT public refund_reviewers refund_reviewers_user_id_fkey daniel
+4281; 2606 17455 FK CONSTRAINT public refund_reviews refund_reviews_refund_id_fkey daniel
+4282; 2606 17460 FK CONSTRAINT public refund_reviews refund_reviews_reviewer_id_fkey daniel
+4283; 2606 17465 FK CONSTRAINT public trainer_bookings trainer_bookings_cancellation_policy_version_fkey daniel
+4284; 2606 17470 FK CONSTRAINT public trainer_bookings trainer_bookings_gym_goer_id_fkey daniel
+4285; 2606 17475 FK CONSTRAINT public trainer_bookings trainer_bookings_session_rate_trainer_fkey daniel
+4286; 2606 17480 FK CONSTRAINT public trainer_bookings trainer_bookings_trainer_id_fkey daniel
+4463; 3256 17489 POLICY public trainer_bookings Booking participants can view their bookings daniel
+4464; 3256 17490 POLICY public booking_payments Gym-goers can view their own payments daniel
+4465; 3256 17491 POLICY public notifications Users can update their own notification read status daniel
+4466; 3256 17492 POLICY public notifications Users can view their own notifications daniel
+4452; 0 16422 ROW SECURITY public booking_cancellations daniel
+4467; 3256 17493 POLICY public booking_cancellations booking_cancellations_read_participant daniel
+4462; 0 17511 ROW SECURITY public booking_notification_event_sequences daniel
+4453; 0 16441 ROW SECURITY public booking_payments daniel
+4454; 0 16458 ROW SECURITY public cancellation_policies daniel
+4468; 3256 17494 POLICY public cancellation_policies cancellation_policies_read_active daniel
+4455; 0 16471 ROW SECURITY public cancellation_policy_rules daniel
+4469; 3256 17495 POLICY public cancellation_policy_rules cancellation_policy_rules_read_active daniel
+4451; 0 16390 ROW SECURITY public notification_outbox daniel
+4456; 0 16500 ROW SECURITY public notifications daniel
+4457; 0 16510 ROW SECURITY public payment_refunds daniel
+4470; 3256 17496 POLICY public payment_refunds payment_refunds_read_participant daniel
+4458; 0 16529 ROW SECURITY public refund_audit_logs daniel
+4459; 0 16538 ROW SECURITY public refund_reviewers daniel
+4460; 0 16547 ROW SECURITY public refund_reviews daniel
+4461; 0 16558 ROW SECURITY public trainer_bookings daniel

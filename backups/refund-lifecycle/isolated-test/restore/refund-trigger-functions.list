@@ -1,0 +1,9 @@
+817; 1255 18932 FUNCTION public enforce_trainer_booking_transitions() postgres
+845; 1255 26392 FUNCTION public enqueue_booking_notification() postgres
+899; 1255 27949 FUNCTION public guard_active_cancellation_policy() postgres
+898; 1255 27947 FUNCTION public guard_published_cancellation_policy_rules() postgres
+901; 1255 27954 FUNCTION public protect_booking_cancellation_policy_snapshot() postgres
+843; 1255 26372 FUNCTION public set_notification_updated_at() postgres
+955; 1255 30015 FUNCTION public set_refund_reviewer_updated_at() postgres
+900; 1255 27951 FUNCTION public validate_cancellation_policy_activation() postgres
+809; 1255 18724 FUNCTION public validate_trainer_booking_availability() postgres

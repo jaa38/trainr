@@ -1,0 +1,51 @@
+; Recovery entries: exclusion constraint, indexes and foreign keys
+5526; 2606 18719 CONSTRAINT public trainer_bookings trainer_bookings_no_overlapping_active_sessions postgres
+5768; 1259 27878 INDEX public booking_cancellations_cancelled_by_idx postgres
+5771; 1259 27879 INDEX public booking_cancellations_payment_id_idx postgres
+5542; 1259 18968 INDEX public booking_payments_booking_id_idx postgres
+5543; 1259 18969 INDEX public booking_payments_gym_goer_id_idx postgres
+5544; 1259 18981 INDEX public booking_payments_gym_goer_idempotency_unique postgres
+5547; 1259 18982 INDEX public booking_payments_one_pending_per_booking postgres
+5548; 1259 18972 INDEX public booking_payments_one_successful_per_booking postgres
+5553; 1259 18970 INDEX public booking_payments_status_idx postgres
+5756; 1259 27801 INDEX public cancellation_policies_one_active_idx postgres
+5763; 1259 27823 INDEX public cancellation_policy_rules_policy_idx postgres
+5615; 1259 26360 INDEX public idx_notification_outbox_pending_due postgres
+5616; 1259 26362 INDEX public idx_notification_outbox_processing_lock postgres
+5617; 1259 26361 INDEX public idx_notification_outbox_recipient postgres
+5729; 1259 27359 INDEX public notifications_entity_idx postgres
+5734; 1259 27357 INDEX public notifications_user_created_at_idx postgres
+5735; 1259 27358 INDEX public notifications_user_unread_idx postgres
+5774; 1259 27922 INDEX public payment_refunds_booking_id_idx postgres
+5781; 1259 27923 INDEX public payment_refunds_payment_id_idx postgres
+5786; 1259 27924 INDEX public payment_refunds_status_idx postgres
+5789; 1259 27946 INDEX public refund_audit_logs_refund_id_idx postgres
+5913; 1259 30048 INDEX public refund_reviewers_active_type_idx postgres
+5920; 1259 30049 INDEX public refund_reviews_reviewer_date_idx postgres
+5522; 1259 27830 INDEX public trainer_bookings_cancellation_policy_version_idx postgres
+5529; 1259 27749 INDEX public trainer_bookings_session_rate_id_idx postgres
+6062; 2606 27858 FK CONSTRAINT public booking_cancellations booking_cancellations_booking_id_fkey postgres
+6063; 2606 27863 FK CONSTRAINT public booking_cancellations booking_cancellations_cancelled_by_fkey postgres
+6064; 2606 27873 FK CONSTRAINT public booking_cancellations booking_cancellations_payment_booking_fkey postgres
+6065; 2606 27868 FK CONSTRAINT public booking_cancellations booking_cancellations_policy_version_id_fkey postgres
+5981; 2606 18958 FK CONSTRAINT public booking_payments booking_payments_booking_id_fkey postgres
+5982; 2606 18975 FK CONSTRAINT public booking_payments booking_payments_booking_owner_fkey postgres
+5983; 2606 18963 FK CONSTRAINT public booking_payments booking_payments_gym_goer_id_fkey postgres
+5984; 2606 25882 FK CONSTRAINT public booking_payments booking_payments_superseded_by_fkey postgres
+6060; 2606 27796 FK CONSTRAINT public cancellation_policies cancellation_policies_created_by_fkey postgres
+6061; 2606 27818 FK CONSTRAINT public cancellation_policy_rules cancellation_policy_rules_policy_id_fkey postgres
+6007; 2606 26355 FK CONSTRAINT public notification_outbox notification_outbox_recipient_id_fkey postgres
+6052; 2606 27347 FK CONSTRAINT public notifications notifications_outbox_id_fkey postgres
+6053; 2606 27352 FK CONSTRAINT public notifications notifications_user_id_fkey postgres
+6066; 2606 27912 FK CONSTRAINT public payment_refunds payment_refunds_cancellation_booking_fkey postgres
+6067; 2606 27907 FK CONSTRAINT public payment_refunds payment_refunds_initiated_by_fkey postgres
+6068; 2606 27917 FK CONSTRAINT public payment_refunds payment_refunds_payment_booking_fkey postgres
+6069; 2606 27941 FK CONSTRAINT public refund_audit_logs refund_audit_logs_actor_id_fkey postgres
+6070; 2606 27936 FK CONSTRAINT public refund_audit_logs refund_audit_logs_refund_id_fkey postgres
+6104; 2606 30010 FK CONSTRAINT public refund_reviewers refund_reviewers_user_id_fkey postgres
+6105; 2606 30032 FK CONSTRAINT public refund_reviews refund_reviews_refund_id_fkey postgres
+6106; 2606 30037 FK CONSTRAINT public refund_reviews refund_reviews_reviewer_id_fkey postgres
+5971; 2606 27824 FK CONSTRAINT public trainer_bookings trainer_bookings_cancellation_policy_version_fkey postgres
+5972; 2606 18031 FK CONSTRAINT public trainer_bookings trainer_bookings_gym_goer_id_fkey postgres
+5973; 2606 27739 FK CONSTRAINT public trainer_bookings trainer_bookings_session_rate_trainer_fkey postgres
+5974; 2606 18036 FK CONSTRAINT public trainer_bookings trainer_bookings_trainer_id_fkey postgres
