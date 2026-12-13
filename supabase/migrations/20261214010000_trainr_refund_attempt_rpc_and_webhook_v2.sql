@@ -1,5 +1,5 @@
 -- TRAINR Refund Attempt RPC + Paystack Refund Webhook Processing
--- DRAFT v2 ONLY — NOT APPROVED FOR EXECUTION.
+-- DRAFT v3 ONLY — NOT APPROVED FOR EXECUTION.
 -- Target: jaa38/trainr main; Supabase project is treated as production.
 -- This migration is an implementation draft based on repository source review.
 -- It has NOT been executed, parsed by PostgreSQL, or tested against a disposable
@@ -7,6 +7,7 @@
 --
 -- Deliberately out of scope pending an approved role model:
 --   * retry authorisation (which existing reviewer types may perform retries?)
+--     The attempt-creation RPC therefore refuses to create after a failed attempt.
 --   * reconciliation resolution (no reconciliation-operator registry exists)
 -- Those operations must not be exposed to generic service_role callers.
 
@@ -59,6 +60,7 @@ $preflight$;
 -- ---------------------------------------------------------------------------
 ALTER TABLE public.paystack_refund_webhook_events
   ADD COLUMN payload_hash text,
+  ADD COLUMN raw_payload text,
   ADD COLUMN provider_event_id text,
   ADD COLUMN attempt_id uuid REFERENCES public.payment_refund_attempts(id) ON DELETE RESTRICT,
   ADD COLUMN refund_id uuid REFERENCES public.payment_refunds(id) ON DELETE RESTRICT;
@@ -66,6 +68,13 @@ ALTER TABLE public.paystack_refund_webhook_events
 ALTER TABLE public.paystack_refund_webhook_events
   ADD CONSTRAINT paystack_refund_webhook_events_payload_hash_check
   CHECK (payload_hash IS NULL OR payload_hash ~ '^[a-f0-9]{64}$');
+
+ALTER TABLE public.paystack_refund_webhook_events
+  ADD CONSTRAINT paystack_refund_webhook_events_raw_payload_size_check
+  CHECK (raw_payload IS NULL OR octet_length(raw_payload) <= 1048576);
+
+COMMENT ON COLUMN public.paystack_refund_webhook_events.raw_payload IS
+  'Exact UTF-8 request body whose SHA-256 fingerprint is stored in payload_hash; retained for reconciliation.';
 
 CREATE INDEX paystack_refund_webhook_events_attempt_received_idx
   ON public.paystack_refund_webhook_events (attempt_id, received_at DESC)
@@ -82,6 +91,7 @@ CREATE TABLE public.paystack_refund_webhook_event_conflicts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id uuid NOT NULL REFERENCES public.paystack_refund_webhook_events(id) ON DELETE RESTRICT,
   received_payload_hash text NOT NULL CHECK (received_payload_hash ~ '^[a-f0-9]{64}$'),
+  received_raw_payload text NOT NULL CHECK (octet_length(received_raw_payload) <= 1048576),
   received_provider_event_id text,
   received_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
   conflict_reason text NOT NULL DEFAULT 'event_key_payload_hash_mismatch'
@@ -120,6 +130,17 @@ DECLARE
   v_correlation_id text;
   v_evidence_reference text;
 BEGIN
+  IF TG_OP='UPDATE'
+     AND NEW.attempt_status IS NOT DISTINCT FROM OLD.attempt_status
+     AND NEW.provider_reference IS NOT DISTINCT FROM OLD.provider_reference
+     AND NEW.transaction_reference IS NOT DISTINCT FROM OLD.transaction_reference
+     AND NEW.provider_status IS NOT DISTINCT FROM OLD.provider_status
+     AND NEW.submitted_at IS NOT DISTINCT FROM OLD.submitted_at
+     AND NEW.failure_confirmed_at IS NOT DISTINCT FROM OLD.failure_confirmed_at
+     AND NEW.last_reconciled_at IS NOT DISTINCT FROM OLD.last_reconciled_at THEN
+    RETURN NEW;
+  END IF;
+
   v_actor_type := NULLIF(pg_catalog.current_setting('trainr.refund_actor_type', true), '');
   v_actor_id := NULLIF(pg_catalog.current_setting('trainr.refund_actor_id', true), '')::uuid;
   v_operation := NULLIF(pg_catalog.current_setting('trainr.refund_operation', true), '');
@@ -336,6 +357,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.payment_refund_attempts WHERE refund_id=v_refund.id AND attempt_status='succeeded') THEN
     RAISE EXCEPTION 'A successful attempt already exists.' USING ERRCODE='23514';
   END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_refund_attempts WHERE refund_id=v_refund.id AND attempt_status='failed') THEN
+    RAISE EXCEPTION 'A new attempt requires an explicit, separately authorised retry decision.' USING ERRCODE='42501';
+  END IF;
   PERFORM pg_catalog.set_config('trainr.refund_actor_type','service',true);
   PERFORM pg_catalog.set_config('trainr.refund_operation','create_payment_refund_attempt',true);
   INSERT INTO public.payment_refund_attempts(refund_id,attempt_number,provider,amount,currency)
@@ -528,12 +552,13 @@ GRANT EXECUTE ON FUNCTION public.record_payment_refund_attempt_outcome(uuid,text
 
 -- ---------------------------------------------------------------------------
 -- 5. Atomic webhook intake. Signed deliveries are retained even when optional evidence is missing. The Edge Function must pass SHA-256(rawBody) as
--- p_payload_hash. Refund reference is nullable by provider contract.
+-- p_payload_hash and the exact p_raw_payload body. Refund reference is nullable by provider contract.
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.process_paystack_refund_webhook_event(
   p_event_key text, p_event_type text, p_refund_reference text,
   p_transaction_reference text, p_amount_kobo bigint, p_currency text,
-  p_provider_status text, p_payload_hash text, p_provider_event_id text DEFAULT NULL
+  p_provider_status text, p_payload_hash text, p_raw_payload text,
+  p_provider_event_id text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
@@ -556,16 +581,19 @@ BEGIN
        'refund.pending','refund.processing','refund.needs-attention',
        'refund.processed','refund.failed'
      )
-     OR p_payload_hash IS NULL OR p_payload_hash !~ '^[a-f0-9]{64}$' THEN
-    RAISE EXCEPTION 'Invalid refund webhook delivery identity.' USING ERRCODE='22023';
+     OR p_payload_hash IS NULL OR p_payload_hash !~ '^[a-f0-9]{64}$'
+     OR p_raw_payload IS NULL OR octet_length(p_raw_payload) NOT BETWEEN 1 AND 1048576 THEN
+    RAISE EXCEPTION 'Invalid refund webhook delivery identity or raw payload.' USING ERRCODE='22023';
   END IF;
 
   INSERT INTO public.paystack_refund_webhook_events(
     event_key,event_type,refund_reference,transaction_reference,amount_kobo,currency,
-    provider_status,payload_hash,provider_event_id,processing_status
+    provider_status,payload_hash,raw_payload,provider_event_id,processing_status
   ) VALUES (
-    p_event_key,p_event_type,p_refund_reference,p_transaction_reference,p_amount_kobo,
-    p_currency,p_provider_status,p_payload_hash,p_provider_event_id,'received'
+    p_event_key,p_event_type,p_refund_reference,p_transaction_reference,
+    CASE WHEN p_amount_kobo > 0 THEN p_amount_kobo ELSE NULL END,
+    CASE WHEN p_currency ~ '^[A-Z]{3}$' THEN p_currency ELSE NULL END,
+    p_provider_status,p_payload_hash,p_raw_payload,p_provider_event_id,'received'
   ) ON CONFLICT(event_key) DO NOTHING;
 
   SELECT * INTO v_event
@@ -575,8 +603,8 @@ BEGIN
 
   IF v_event.payload_hash IS DISTINCT FROM p_payload_hash THEN
     INSERT INTO public.paystack_refund_webhook_event_conflicts(
-      event_id,received_payload_hash,received_provider_event_id
-    ) VALUES (v_event.id,p_payload_hash,p_provider_event_id);
+      event_id,received_payload_hash,received_raw_payload,received_provider_event_id
+    ) VALUES (v_event.id,p_payload_hash,p_raw_payload,p_provider_event_id);
 
     UPDATE public.paystack_refund_webhook_events
     SET processing_status='reconciliation_required',
@@ -778,11 +806,11 @@ BEGIN
   );
 END;
 $function$;
-ALTER FUNCTION public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text)
+ALTER FUNCTION public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text,text)
   OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text)
+REVOKE ALL ON FUNCTION public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text,text)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text)
+GRANT EXECUTE ON FUNCTION public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text,text)
   TO service_role;
 
 -- ---------------------------------------------------------------------------
@@ -835,19 +863,29 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Refund webhook RPC security assertion failed.'; END IF;
 
   IF NOT has_function_privilege('service_role',
-       'public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text)','EXECUTE')
+       'public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text,text)','EXECUTE')
      OR has_function_privilege('anon',
-       'public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text)','EXECUTE')
+       'public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text,text)','EXECUTE')
      OR has_function_privilege('authenticated',
-       'public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text)','EXECUTE') THEN
+       'public.process_paystack_refund_webhook_event(text,text,text,text,bigint,text,text,text,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Refund webhook RPC grants are incorrect.';
   END IF;
 
-  IF has_table_privilege('service_role','public.payment_refund_attempts','INSERT')
+  IF has_table_privilege('service_role','public.payment_refund_attempts','SELECT')
+     OR has_table_privilege('service_role','public.payment_refund_attempts','INSERT')
      OR has_table_privilege('service_role','public.payment_refund_attempts','UPDATE')
      OR has_table_privilege('service_role','public.payment_refund_attempts','DELETE')
-     OR has_table_privilege('service_role','public.payment_refund_attempt_events','TRUNCATE') THEN
-    RAISE EXCEPTION 'Service role retains direct attempt ledger mutation privileges.';
+     OR has_table_privilege('service_role','public.payment_refund_attempts','TRUNCATE')
+     OR has_table_privilege('service_role','public.payment_refund_attempts','REFERENCES')
+     OR has_table_privilege('service_role','public.payment_refund_attempts','TRIGGER')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','SELECT')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','INSERT')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','UPDATE')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','DELETE')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','TRUNCATE')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','REFERENCES')
+     OR has_table_privilege('service_role','public.payment_refund_attempt_events','TRIGGER') THEN
+    RAISE EXCEPTION 'Service role retains direct access to a private attempt ledger table.';
   END IF;
 END;
 $assertions$;
