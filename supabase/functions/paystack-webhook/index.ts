@@ -49,6 +49,9 @@ Deno.serve(async (req) => {
           p_amount_kobo: event.amountKobo,
           p_currency: event.currency,
           p_provider_status: event.providerStatus,
+          p_payload_hash: event.payloadHash,
+          p_raw_payload: event.rawPayload,
+          p_provider_event_id: event.providerEventId,
         },
       );
 

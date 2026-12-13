@@ -9,10 +9,27 @@ function assertEquals(actual: unknown, expected: unknown): void {
   }
 }
 
-function createMockAdmin() {
+function assert(
+  condition: unknown,
+  message: string,
+): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function createMockAdmin(options: {
+  rpcResults?: Record<
+    string,
+    { data: unknown; error: unknown }
+  >;
+} = {}) {
   const queries: Array<{
     table: string;
     operations: Array<[string, ...unknown[]]>;
+  }> = [];
+
+  const rpcCalls: Array<{
+    functionName: string;
+    args: Record<string, unknown>;
   }> = [];
 
   const admin = {
@@ -45,7 +62,7 @@ function createMockAdmin() {
       }
 
       query.maybeSingle = async () => ({
-        data: { id: "refund-test-id" },
+        data: { id: "payment-test-id" },
         error: null,
       });
 
@@ -60,9 +77,21 @@ function createMockAdmin() {
 
       return query;
     },
+
+    async rpc(
+      functionName: string,
+      args: Record<string, unknown>,
+    ) {
+      rpcCalls.push({ functionName, args });
+
+      return options.rpcResults?.[functionName] ?? {
+        data: null,
+        error: null,
+      };
+    },
   };
 
-  return { admin, queries };
+  return { admin, queries, rpcCalls };
 }
 
 function assertHasOperation(
@@ -80,6 +109,17 @@ function assertHasOperation(
     );
   }
 }
+
+const attempt = {
+  attempt_id: "attempt-test-id",
+  attempt_number: 1,
+  refund_id: "refund-test-id",
+  attempt_status: "queued",
+  provider_reference: "trainr_refund_attempttestid",
+  amount: "1250.00",
+  currency: "NGN",
+  transaction_reference: "paystack-transaction-reference",
+};
 
 Deno.test("listRefunds excludes legacy and non-Paystack rows", async () => {
   const { admin, queries } = createMockAdmin();
@@ -109,71 +149,354 @@ Deno.test("listRefunds excludes legacy and non-Paystack rows", async () => {
   );
 });
 
-Deno.test("claimRefund only claims eligible non-legacy Paystack rows", async () => {
+Deno.test("listRefunds applies updatedBefore only when supplied", async () => {
   const { admin, queries } = createMockAdmin();
   const store = createRefundStore(admin);
 
-  const result = await store.claimRefund(
-    "refund-test-id",
-    "trainr_refund_test",
-  );
+  await store.listRefunds("processing", "2026-12-14T10:00:00.000Z", 10);
 
-  assertEquals(result.data, true);
+  assertEquals(queries.length, 1);
+  assertHasOperation(
+    queries[0].operations,
+    ["lt", "updated_at", "2026-12-14T10:00:00.000Z"],
+  );
+  assertHasOperation(queries[0].operations, ["limit", 10]);
+});
+
+Deno.test("getPayment remains a read-only booking payment lookup", async () => {
+  const { admin, queries } = createMockAdmin();
+  const store = createRefundStore(admin);
+
+  const result = await store.getPayment("payment-test-id");
+
   assertEquals(result.error, null);
-
+  assertEquals(result.data, { id: "payment-test-id" });
+  assertEquals(queries.length, 1);
+  assertEquals(queries[0].table, "booking_payments");
   assertHasOperation(
     queries[0].operations,
-    ["eq", "id", "refund-test-id"],
+    ["eq", "id", "payment-test-id"],
   );
   assertHasOperation(
     queries[0].operations,
-    ["eq", "legacy_request_only", false],
-  );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "provider", "paystack"],
-  );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "refund_status", "awaiting_integration"],
-  );
-  assertHasOperation(
-    queries[0].operations,
-    ["is", "provider_reference", null],
+    [
+      "select",
+      "id,provider,provider_reference,amount,currency,status,superseded_by",
+    ],
   );
 });
 
-Deno.test("updateRefundStatus requires the exact provider reference", async () => {
-  const { admin, queries } = createMockAdmin();
+Deno.test("createRefundAttempt calls the creation RPC and parses its result", async () => {
+  const { admin, rpcCalls } = createMockAdmin({
+    rpcResults: {
+      create_payment_refund_attempt: {
+        data: attempt,
+        error: null,
+      },
+    },
+  });
   const store = createRefundStore(admin);
 
-  const result = await store.updateRefundStatus(
-    "refund-test-id",
-    "trainr_refund_test",
-    "completed",
-  );
+  const result = await store.createRefundAttempt("refund-test-id");
 
-  assertEquals(result.data, true);
   assertEquals(result.error, null);
+  assertEquals(result.data, attempt);
+  assertEquals(rpcCalls, [{
+    functionName: "create_payment_refund_attempt",
+    args: { p_refund_id: "refund-test-id" },
+  }]);
+});
 
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "id", "refund-test-id"],
+Deno.test("getRefundAttempt returns null when the RPC has no attempt", async () => {
+  const { admin, rpcCalls } = createMockAdmin({
+    rpcResults: {
+      get_payment_refund_attempt_for_processing: {
+        data: null,
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.getRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(result.error, null);
+  assertEquals(rpcCalls, [{
+    functionName: "get_payment_refund_attempt_for_processing",
+    args: { p_refund_id: "refund-test-id" },
+  }]);
+});
+
+Deno.test("claimRefundAttempt calls the claim RPC with exact attempt identity", async () => {
+  const claim = {
+    attempt_id: "attempt-test-id",
+    claimed: true,
+    duplicate: false,
+    submit_allowed: true,
+  };
+  const { admin, rpcCalls } = createMockAdmin({
+    rpcResults: {
+      claim_payment_refund_attempt: {
+        data: claim,
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.claimRefundAttempt(
+    "attempt-test-id",
+    "trainr_refund_attempttestid",
+    "paystack-transaction-reference",
   );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "legacy_request_only", false],
+
+  assertEquals(result.data, claim);
+  assertEquals(result.error, null);
+  assertEquals(rpcCalls, [{
+    functionName: "claim_payment_refund_attempt",
+    args: {
+      p_attempt_id: "attempt-test-id",
+      p_provider_reference: "trainr_refund_attempttestid",
+      p_transaction_reference: "paystack-transaction-reference",
+    },
+  }]);
+});
+
+Deno.test("recordRefundAttemptOutcome calls the outcome RPC with exact evidence", async () => {
+  const outcome = {
+    attempt_id: "attempt-test-id",
+    attempt_status: "succeeded",
+    duplicate: false,
+  };
+  const { admin, rpcCalls } = createMockAdmin({
+    rpcResults: {
+      record_payment_refund_attempt_outcome: {
+        data: outcome,
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.recordRefundAttemptOutcome({
+    attemptId: "attempt-test-id",
+    providerReference: "trainr_refund_attempttestid",
+    transactionReference: "paystack-transaction-reference",
+    providerStatus: "processed",
+    amountKobo: 125000,
+    currency: "NGN",
+    correlationId: "paystack-correlation-id",
+  });
+
+  assertEquals(result.data, outcome);
+  assertEquals(result.error, null);
+  assertEquals(rpcCalls, [{
+    functionName: "record_payment_refund_attempt_outcome",
+    args: {
+      p_attempt_id: "attempt-test-id",
+      p_provider_reference: "trainr_refund_attempttestid",
+      p_transaction_reference: "paystack-transaction-reference",
+      p_provider_status: "processed",
+      p_amount_kobo: 125000,
+      p_currency: "NGN",
+      p_correlation_id: "paystack-correlation-id",
+    },
+  }]);
+});
+
+Deno.test("recordRefundAttemptOutcome sends null when correlation ID is omitted", async () => {
+  const { admin, rpcCalls } = createMockAdmin({
+    rpcResults: {
+      record_payment_refund_attempt_outcome: {
+        data: {
+          attempt_id: "attempt-test-id",
+          attempt_status: "processing",
+          duplicate: false,
+        },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.recordRefundAttemptOutcome({
+    attemptId: "attempt-test-id",
+    providerReference: "trainr_refund_attempttestid",
+    transactionReference: "paystack-transaction-reference",
+    providerStatus: "pending",
+    amountKobo: 125000,
+    currency: "NGN",
+  });
+
+  assertEquals(result.error, null);
+  assertEquals(
+    rpcCalls[0].args.p_correlation_id,
+    null,
   );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "provider", "paystack"],
+});
+
+Deno.test("RPC errors are returned without attempting to parse data", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      create_payment_refund_attempt: {
+        data: attempt,
+        error: { message: "database unavailable" },
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.createRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(result.error, { message: "database unavailable" });
+});
+
+Deno.test("invalid create RPC results fail closed", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      create_payment_refund_attempt: {
+        data: { ...attempt, attempt_number: "1" },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.createRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    {
+      message:
+        "create_payment_refund_attempt returned an invalid result.",
+    },
   );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "refund_status", "processing"],
+});
+
+Deno.test("invalid claim RPC results fail closed when submit_allowed is missing", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      claim_payment_refund_attempt: {
+        data: {
+          attempt_id: "attempt-test-id",
+          claimed: true,
+          duplicate: false,
+        },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.claimRefundAttempt(
+    "attempt-test-id",
+    "trainr_refund_attempttestid",
+    "paystack-transaction-reference",
   );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "provider_reference", "trainr_refund_test"],
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    {
+      message: "claim_payment_refund_attempt returned an invalid result.",
+    },
+  );
+});
+
+Deno.test("invalid outcome RPC results fail closed", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      record_payment_refund_attempt_outcome: {
+        data: {
+          attempt_id: "attempt-test-id",
+          attempt_status: "unknown",
+          duplicate: false,
+        },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.recordRefundAttemptOutcome({
+    attemptId: "attempt-test-id",
+    providerReference: "trainr_refund_attempttestid",
+    transactionReference: "paystack-transaction-reference",
+    providerStatus: "processed",
+    amountKobo: 125000,
+    currency: "NGN",
+  });
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    {
+      message:
+        "record_payment_refund_attempt_outcome returned an invalid result.",
+    },
+  );
+});
+
+Deno.test("store uses RPCs for attempt mutations and never queries attempt tables", async () => {
+  const { admin, queries, rpcCalls } = createMockAdmin({
+    rpcResults: {
+      create_payment_refund_attempt: {
+        data: attempt,
+        error: null,
+      },
+      claim_payment_refund_attempt: {
+        data: {
+          attempt_id: "attempt-test-id",
+          claimed: true,
+          duplicate: false,
+          submit_allowed: true,
+        },
+        error: null,
+      },
+      record_payment_refund_attempt_outcome: {
+        data: {
+          attempt_id: "attempt-test-id",
+          attempt_status: "succeeded",
+          duplicate: false,
+        },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  await store.createRefundAttempt("refund-test-id");
+  await store.claimRefundAttempt(
+    "attempt-test-id",
+    "trainr_refund_attempttestid",
+    "paystack-transaction-reference",
+  );
+  await store.recordRefundAttemptOutcome({
+    attemptId: "attempt-test-id",
+    providerReference: "trainr_refund_attempttestid",
+    transactionReference: "paystack-transaction-reference",
+    providerStatus: "processed",
+    amountKobo: 125000,
+    currency: "NGN",
+  });
+
+  assertEquals(queries.length, 0);
+  assertEquals(
+    rpcCalls.map((call) => call.functionName),
+    [
+      "create_payment_refund_attempt",
+      "claim_payment_refund_attempt",
+      "record_payment_refund_attempt_outcome",
+    ],
+  );
+  assert(
+    !queries.some((query) =>
+      query.table === "payment_refund_attempts" ||
+      query.table === "payment_refund_attempt_events"
+    ),
+    "Attempt tables must not be accessed directly.",
   );
 });

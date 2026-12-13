@@ -1,3 +1,5 @@
+const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
+
 const jsonResponse = (
   body: Record<string, unknown>,
   status = 200,
@@ -7,8 +9,69 @@ const jsonResponse = (
     headers: { "Cache-Control": "no-store" },
   });
 
-export async function verifyPaystackSignature(
-  rawBody: string,
+/**
+ * Read the request incrementally so an oversized webhook body is rejected
+ * before the complete body is buffered in memory.
+ */
+async function readBodyWithLimit(
+  req: Request,
+): Promise<Uint8Array | null> {
+  if (!req.body) {
+    return new Uint8Array();
+  }
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+
+      if (totalBytes > MAX_WEBHOOK_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return body;
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function sha256BytesHex(value: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", value);
+  return toHex(new Uint8Array(digest));
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  return await sha256BytesHex(new TextEncoder().encode(value));
+}
+
+async function verifyPaystackSignatureBytes(
+  bodyBytes: Uint8Array,
   signature: string | null,
   secretKey: string,
 ): Promise<boolean> {
@@ -24,16 +87,8 @@ export async function verifyPaystackSignature(
     ["sign"],
   );
 
-  const digest = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(rawBody),
-  );
-
-  const expected = Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-
+  const digest = await crypto.subtle.sign("HMAC", key, bodyBytes);
+  const expected = toHex(new Uint8Array(digest));
   let difference = 0;
   const normalizedSignature = signature.toLowerCase();
 
@@ -43,6 +98,18 @@ export async function verifyPaystackSignature(
   }
 
   return difference === 0;
+}
+
+export async function verifyPaystackSignature(
+  rawBody: string,
+  signature: string | null,
+  secretKey: string,
+): Promise<boolean> {
+  return await verifyPaystackSignatureBytes(
+    new TextEncoder().encode(rawBody),
+    signature,
+    secretKey,
+  );
 }
 
 type WebhookEvent = {
@@ -67,6 +134,9 @@ export type WebhookProcessor = (args: {
   amountKobo: number | null;
   currency: string | null;
   providerStatus: string | null;
+  rawPayload: string;
+  payloadHash: string;
+  providerEventId: string | null;
 }) => Promise<{
   data: unknown;
   error: { message: string } | null;
@@ -93,19 +163,35 @@ export async function handlePaystackWebhook(
     return jsonResponse({ error: "Webhook is not configured." }, 500);
   }
 
+  let bodyBytes: Uint8Array | null;
+
+  try {
+    bodyBytes = await readBodyWithLimit(req);
+  } catch {
+    return jsonResponse({ error: "Unable to read request body." }, 400);
+  }
+
+  if (bodyBytes === null) {
+    return jsonResponse({ error: "Webhook payload exceeds the 1 MB limit." }, 413);
+  }
+
   let rawBody: string;
 
   try {
-    rawBody = await req.text();
+    rawBody = new TextDecoder("utf-8", {
+      fatal: true,
+      // Preserve a UTF-8 BOM as part of the signed payload, if present.
+      ignoreBOM: true,
+    }).decode(bodyBytes);
   } catch {
-    return jsonResponse({ error: "Unable to read request body." }, 400);
+    return jsonResponse({ error: "Webhook payload must be valid UTF-8." }, 400);
   }
 
   let validSignature: boolean;
 
   try {
-    validSignature = await verifyPaystackSignature(
-      rawBody,
+    validSignature = await verifyPaystackSignatureBytes(
+      bodyBytes,
       req.headers.get("x-paystack-signature"),
       secretKey,
     );
@@ -164,8 +250,10 @@ export async function handlePaystackWebhook(
     ? data.transaction_reference
     : null;
 
+  // Preserve the provider's original value. The database validates and
+  // normalizes constrained columns while retaining the raw payload as evidence.
   const currency = typeof data?.currency === "string"
-    ? (isRefundEvent ? data.currency.toUpperCase() : data.currency)
+    ? data.currency
     : null;
 
   const providerStatus = typeof data?.status === "string" ? data.status : null;
@@ -183,37 +271,24 @@ export async function handlePaystackWebhook(
     ? amountValue
     : null;
 
-  // Paystack transaction IDs provide a stable key across webhook retries.
-  // If absent, hash the exact signed payload for deterministic deduplication.
-  let eventIdentity: string;
+  // Hash every exact signed body, including events with a provider event ID.
+  // This hash is retained as evidence and is also the fallback event identity.
+  const payloadHash = await sha256BytesHex(bodyBytes);
 
-  if (
+  const providerEventId =
     (typeof data?.id === "number" && Number.isSafeInteger(data.id)) ||
-    (typeof data?.id === "string" && data.id.length > 0)
-  ) {
-    eventIdentity = String(data.id);
-  } else {
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(rawBody),
-    );
-    eventIdentity = Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
-  }
+      (typeof data?.id === "string" && data.id.length > 0)
+      ? String(data.id)
+      : null;
+
+  let eventIdentity = providerEventId ?? payloadHash;
 
   // Keep the event key within the database's 255-character limit.
   const eventKeyPrefix = `${event.event}:`;
   const maximumIdentityLength = 255 - eventKeyPrefix.length;
 
   if (eventIdentity.length > maximumIdentityLength) {
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(eventIdentity),
-    );
-    eventIdentity = Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
+    eventIdentity = await sha256Hex(eventIdentity);
   }
 
   const eventKey = `${eventKeyPrefix}${eventIdentity}`;
@@ -232,6 +307,9 @@ export async function handlePaystackWebhook(
       amountKobo,
       currency,
       providerStatus,
+      rawPayload: rawBody,
+      payloadHash,
+      providerEventId,
     });
 
     if (error) {

@@ -26,6 +26,17 @@ async function sign(body: string): Promise<string> {
     .join("");
 }
 
+async function sha256(body: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(body),
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 function mockProcessor(
   result: unknown = [{
     event_status: "processed",
@@ -461,7 +472,7 @@ Deno.test("parses all supported Paystack refund event types", async () => {
       received.transactionReference !== "trainr_payment_90001" ||
       received.reference !== null ||
       received.amountKobo !== 125000 ||
-      received.currency !== "NGN"
+      received.currency !== "ngn"
     ) {
       throw new Error(`Unexpected parsed payload for ${eventType}`);
     }
@@ -699,9 +710,136 @@ Deno.test("hashes oversized event IDs to respect the database key limit", async 
     response.status !== 200 ||
     !received?.eventKey ||
     received.eventKey.length > 255 ||
-    received.eventKey === `refund.processed:${oversizedId}`
+    received.eventKey === `refund.processed:${oversizedId}` ||
+    received.providerEventId !== oversizedId
   ) {
     throw new Error("Oversized event ID was not safely hashed");
+  }
+});
+
+Deno.test("hashes every exact signed payload and forwards webhook evidence", async () => {
+  const body = JSON.stringify({
+    event: "refund.processed",
+    data: {
+      id: 90008,
+      refund_reference: "refund_trainr_evidence",
+      transaction_reference: "trainr_payment_evidence",
+      status: "processed",
+      amount: 125000,
+      currency: "ngn",
+    },
+  });
+
+  let received: Parameters<WebhookProcessor>[0] | undefined;
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    dependencies(async (args) => {
+      received = args;
+      return {
+        data: [{ event_status: "processed", duplicate: false }],
+        error: null,
+      };
+    }),
+  );
+
+  if (
+    response.status !== 200 ||
+    received?.rawPayload !== body ||
+    received.payloadHash !== await sha256(body) ||
+    received.providerEventId !== "90008" ||
+    received.eventKey !== "refund.processed:90008" ||
+    received.currency !== "ngn"
+  ) {
+    throw new Error(
+      "Expected exact raw payload, SHA-256, provider ID and currency evidence",
+    );
+  }
+});
+
+Deno.test("uses the payload hash as event identity when provider ID is absent", async () => {
+  const body = JSON.stringify({
+    event: "refund.pending",
+    data: {
+      refund_reference: "refund_without_event_id",
+      transaction_reference: "trainr_payment_without_event_id",
+      status: "pending",
+      amount: 125000,
+      currency: "NGN",
+    },
+  });
+
+  let received: Parameters<WebhookProcessor>[0] | undefined;
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    dependencies(async (args) => {
+      received = args;
+      return {
+        data: [{ event_status: "processed", duplicate: false }],
+        error: null,
+      };
+    }),
+  );
+
+  const expectedHash = await sha256(body);
+
+  if (
+    response.status !== 200 ||
+    received?.providerEventId !== null ||
+    received.payloadHash !== expectedHash ||
+    received.eventKey !== `refund.pending:${expectedHash}` ||
+    received.rawPayload !== body
+  ) {
+    throw new Error("Missing provider ID must fall back to the exact payload hash");
+  }
+});
+
+Deno.test("rejects webhook bodies larger than 1 MiB before processing", async () => {
+  let processorCalled = false;
+  const body = "x".repeat(1_048_577);
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      body,
+    }),
+    dependencies(async () => {
+      processorCalled = true;
+      return { data: null, error: null };
+    }),
+  );
+
+  if (response.status !== 413 || processorCalled) {
+    throw new Error("Oversized webhook bodies must be rejected with 413");
+  }
+});
+
+Deno.test("rejects invalid UTF-8 after reading the request body", async () => {
+  let processorCalled = false;
+  const body = new Uint8Array([0x7b, 0xff, 0x7d]);
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      body,
+    }),
+    dependencies(async () => {
+      processorCalled = true;
+      return { data: null, error: null };
+    }),
+  );
+
+  if (response.status !== 400 || processorCalled) {
+    throw new Error("Invalid UTF-8 must be rejected before processing");
   }
 });
 
@@ -737,4 +875,3 @@ Deno.test("rejects unknown or missing database event statuses", async () => {
     }
   }
 });
-

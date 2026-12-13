@@ -3,6 +3,13 @@ const PROCESSING_GRACE_PERIOD_MS = 2 * 60 * 1000;
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 type RefundStatus = "awaiting_integration" | "processing";
+type AttemptStatus =
+  | "queued"
+  | "submitting"
+  | "processing"
+  | "failed"
+  | "succeeded"
+  | "reconciliation_required";
 
 type RefundRecord = {
   id: string;
@@ -12,7 +19,6 @@ type RefundRecord = {
   refund_amount: string | number;
   currency: string;
   refund_status: RefundStatus;
-  provider_reference: string | null;
   updated_at: string;
 };
 
@@ -24,6 +30,31 @@ type OriginalPayment = {
   currency: string;
   status: string;
   superseded_by: string | null;
+};
+
+type RefundAttempt = {
+  attempt_id: string;
+  attempt_number: number;
+  refund_id: string;
+  attempt_status: AttemptStatus;
+  provider_reference: string;
+  amount: string | number;
+  currency: string;
+  transaction_reference: string;
+  reused?: boolean;
+};
+
+type RefundAttemptClaim = {
+  attempt_id: string;
+  claimed: boolean;
+  duplicate: boolean;
+  submit_allowed: boolean;
+};
+
+type RefundAttemptOutcome = {
+  attempt_id: string;
+  attempt_status: AttemptStatus;
+  duplicate: boolean;
 };
 
 type StoreResult<T> = {
@@ -42,16 +73,29 @@ export type RefundStore = {
     paymentId: string,
   ) => Promise<StoreResult<OriginalPayment | null>>;
 
-  claimRefund: (
+  createRefundAttempt: (
     refundId: string,
-    providerReference: string,
-  ) => Promise<StoreResult<boolean>>;
+  ) => Promise<StoreResult<RefundAttempt | null>>;
 
-  updateRefundStatus: (
+  getRefundAttempt: (
     refundId: string,
+  ) => Promise<StoreResult<RefundAttempt | null>>;
+
+  claimRefundAttempt: (
+    attemptId: string,
     providerReference: string,
-    status: "completed" | "failed",
-  ) => Promise<StoreResult<boolean>>;
+    transactionReference: string,
+  ) => Promise<StoreResult<RefundAttemptClaim | null>>;
+
+  recordRefundAttemptOutcome: (args: {
+    attemptId: string;
+    providerReference: string;
+    transactionReference: string;
+    providerStatus: string;
+    amountKobo: number;
+    currency: string;
+    correlationId?: string | null;
+  }) => Promise<StoreResult<RefundAttemptOutcome | null>>;
 };
 
 export type ProcessorDependencies = {
@@ -124,11 +168,16 @@ export function nairaToKobo(value: string | number): number {
   return Number(total);
 }
 
-export function createPaystackRefundReference(refundId: string): string {
-  const normalized = refundId.replaceAll("-", "").toLowerCase();
+/**
+ * Provider references are unique to an execution attempt, not the parent
+ * refund request. This prevents a later, separately authorised attempt from
+ * reusing the identity of an earlier provider submission.
+ */
+export function createPaystackRefundReference(attemptId: string): string {
+  const normalized = attemptId.replaceAll("-", "").toLowerCase();
 
   if (!/^[a-f0-9]{32}$/.test(normalized)) {
-    throw new Error("Invalid refund ID.");
+    throw new Error("Invalid refund attempt ID.");
   }
 
   return `trainr_refund_${normalized}`;
@@ -152,9 +201,7 @@ async function parseResponse(
   }
 }
 
-function parseProviderRefund(
-  value: unknown,
-): ProviderRefund | null {
+function parseProviderRefund(value: unknown): ProviderRefund | null {
   const record = asObject(value);
   if (!record) return null;
 
@@ -188,16 +235,14 @@ function findRefundByReference(
 
 function validateProviderRefund(
   providerRefund: ProviderRefund,
-  refund: RefundRecord,
+  attempt: RefundAttempt,
   payment: OriginalPayment,
 ): Outcome | null {
-  if (providerRefund.reference !== refund.provider_reference) {
-    return "reconciliation_required";
-  }
-
   if (
-    providerRefund.currency !== "NGN" ||
-    refund.currency !== "NGN"
+    providerRefund.reference !== attempt.provider_reference ||
+    providerRefund.currency !== attempt.currency ||
+    attempt.currency !== "NGN" ||
+    payment.currency !== "NGN"
   ) {
     return "reconciliation_required";
   }
@@ -205,7 +250,7 @@ function validateProviderRefund(
   let expectedAmount: number;
 
   try {
-    expectedAmount = nairaToKobo(refund.refund_amount);
+    expectedAmount = nairaToKobo(attempt.amount);
   } catch {
     return "reconciliation_required";
   }
@@ -217,6 +262,7 @@ function validateProviderRefund(
       typeof actualAmount === "number" ||
       (typeof actualAmount === "string" && /^\d+$/.test(actualAmount))
     ) ||
+    !Number.isSafeInteger(Number(actualAmount)) ||
     Number(actualAmount) !== expectedAmount
   ) {
     return "reconciliation_required";
@@ -224,6 +270,7 @@ function validateProviderRefund(
 
   if (
     !nonEmpty(providerRefund.transaction_reference) ||
+    providerRefund.transaction_reference !== attempt.transaction_reference ||
     providerRefund.transaction_reference !== payment.provider_reference
   ) {
     return "reconciliation_required";
@@ -243,36 +290,64 @@ function validateProviderRefund(
   }
 }
 
-async function updateVerifiedStatus(
-  refund: RefundRecord,
-  payment: OriginalPayment,
-  providerRefund: ProviderRefund,
-  store: RefundStore,
-): Promise<Outcome> {
-  const outcome = validateProviderRefund(providerRefund, refund, payment);
-
+function amountKoboFromProvider(value: unknown): number | null {
   if (
-    outcome === "completed" ||
-    outcome === "failed"
+    !(
+      typeof value === "number" ||
+      (typeof value === "string" && /^\d+$/.test(value))
+    )
   ) {
-    const providerReference = refund.provider_reference;
-
-    if (!nonEmpty(providerReference)) {
-      return "reconciliation_required";
-    }
-
-    const result = await store.updateRefundStatus(
-      refund.id,
-      providerReference,
-      outcome,
-    );
-
-    if (result.error || !result.data) {
-      return "reconciliation_required";
-    }
+    return null;
   }
 
-  return outcome ?? "reconciliation_required";
+  const amount = Number(value);
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}
+
+async function recordVerifiedOutcome(
+  providerRefund: ProviderRefund,
+  attempt: RefundAttempt,
+  payment: OriginalPayment,
+  store: RefundStore,
+): Promise<Outcome> {
+  const outcome = validateProviderRefund(providerRefund, attempt, payment);
+
+  if (!outcome || outcome === "reconciliation_required") {
+    return "reconciliation_required";
+  }
+
+  const amountKobo = amountKoboFromProvider(providerRefund.amount);
+  if (amountKobo === null || !nonEmpty(providerRefund.status)) {
+    return "reconciliation_required";
+  }
+
+  const result = await store.recordRefundAttemptOutcome({
+    attemptId: attempt.attempt_id,
+    providerReference: attempt.provider_reference,
+    transactionReference: attempt.transaction_reference,
+    providerStatus: providerRefund.status,
+    amountKobo,
+    currency: attempt.currency,
+  });
+
+  if (result.error || !result.data) {
+    return "reconciliation_required";
+  }
+
+  switch (result.data.attempt_status) {
+    case "succeeded":
+      return "completed";
+    case "failed":
+      return "failed";
+    case "processing":
+    case "submitting":
+      return "processing";
+    case "reconciliation_required":
+      return "reconciliation_required";
+    case "queued":
+    default:
+      return "reconciliation_required";
+  }
 }
 
 async function getPaystackRefund(
@@ -302,23 +377,47 @@ async function getPaystackRefund(
   }
 }
 
-async function submitPaystackRefund(
-  refund: RefundRecord,
+async function reconcileAttempt(
+  attempt: RefundAttempt,
   payment: OriginalPayment,
   secret: string,
   store: RefundStore,
   dependencies: ProcessorDependencies,
 ): Promise<Outcome> {
-  const reference = refund.provider_reference;
+  const existing = await getPaystackRefund(
+    attempt.provider_reference,
+    secret,
+    dependencies,
+  );
 
-  if (!reference || !nonEmpty(payment.provider_reference)) {
+  if (!existing.response?.ok || !existing.body) {
     return "reconciliation_required";
   }
 
+  const match = findRefundByReference(
+    existing.body.data,
+    attempt.provider_reference,
+  );
+
+  if (!match) {
+    // An empty collection is not proof that the provider did not accept it.
+    return "reconciliation_required";
+  }
+
+  return await recordVerifiedOutcome(match, attempt, payment, store);
+}
+
+async function submitPaystackRefund(
+  attempt: RefundAttempt,
+  payment: OriginalPayment,
+  secret: string,
+  store: RefundStore,
+  dependencies: ProcessorDependencies,
+): Promise<Outcome> {
   let amount: number;
 
   try {
-    amount = nairaToKobo(refund.refund_amount);
+    amount = nairaToKobo(attempt.amount);
   } catch {
     return "reconciliation_required";
   }
@@ -336,37 +435,27 @@ async function submitPaystackRefund(
         body: JSON.stringify({
           transaction: payment.provider_reference,
           amount,
-          currency: "NGN",
-          reference,
+          currency: attempt.currency,
+          reference: attempt.provider_reference,
         }),
         signal: AbortSignal.timeout(15_000),
       },
     );
 
     if (response.status === 409) {
-      const existing = await getPaystackRefund(
-        reference,
+      return await reconcileAttempt(
+        attempt,
+        payment,
         secret,
+        store,
         dependencies,
       );
-
-      if (!existing.response?.ok || !existing.body) {
-        return "reconciliation_required";
-      }
-
-      const match = findRefundByReference(
-        existing.body.data,
-        reference,
-      );
-
-      if (!match) return "reconciliation_required";
-
-      return await updateVerifiedStatus(refund, payment, match, store);
     }
 
     const body = await parseResponse(response);
 
     if (!response.ok || body?.status !== true) {
+      // Do not infer a safe retry from a failed or ambiguous HTTP response.
       return "reconciliation_required";
     }
 
@@ -376,15 +465,15 @@ async function submitPaystackRefund(
       return "reconciliation_required";
     }
 
-    return await updateVerifiedStatus(
-      refund,
-      payment,
+    return await recordVerifiedOutcome(
       providerRefund,
+      attempt,
+      payment,
       store,
     );
   } catch {
-    // The provider may have accepted the request before a timeout.
-    // Preserve the reference and reconcile on a later invocation.
+    // Paystack may have accepted the request before a timeout.
+    // A later invocation must reconcile by GET, never POST again.
     return "reconciliation_required";
   }
 }
@@ -399,10 +488,7 @@ async function processRefund(
     return "reconciliation_required";
   }
 
-  if (
-    refund.provider !== "paystack" ||
-    refund.currency !== "NGN"
-  ) {
+  if (refund.provider !== "paystack" || refund.currency !== "NGN") {
     return "reconciliation_required";
   }
 
@@ -427,49 +513,91 @@ async function processRefund(
 
   let originalKobo: number;
   let refundKobo: number;
+  let paymentKobo: number;
 
   try {
     originalKobo = nairaToKobo(refund.original_amount);
     refundKobo = nairaToKobo(refund.refund_amount);
-  } catch {
-    return "reconciliation_required";
-  }
-
-  let paymentKobo: number;
-
-  try {
     paymentKobo = nairaToKobo(payment.amount);
   } catch {
     return "reconciliation_required";
   }
 
+  if (refundKobo > originalKobo || originalKobo !== paymentKobo) {
+    return "reconciliation_required";
+  }
+
+  let attemptResult: StoreResult<RefundAttempt | null>;
+
+  if (refund.refund_status === "awaiting_integration") {
+    attemptResult = await store.createRefundAttempt(refund.id);
+  } else {
+    attemptResult = await store.getRefundAttempt(refund.id);
+  }
+
+  if (attemptResult.error || !attemptResult.data) {
+    return "reconciliation_required";
+  }
+
+  const attempt = attemptResult.data;
+
   if (
-    refundKobo > originalKobo ||
-    originalKobo !== paymentKobo
+    attempt.refund_id !== refund.id ||
+    !isUuid(attempt.attempt_id) ||
+    attempt.currency !== refund.currency ||
+    attempt.transaction_reference !== payment.provider_reference ||
+    !nonEmpty(attempt.provider_reference)
   ) {
     return "reconciliation_required";
   }
 
-  if (refund.refund_status === "awaiting_integration") {
-    if (refund.provider_reference !== null) {
+  if (attempt.attempt_status === "queued") {
+    const expectedReference = createPaystackRefundReference(
+      attempt.attempt_id,
+    );
+
+    if (attempt.provider_reference !== expectedReference) {
       return "reconciliation_required";
     }
 
-    const reference = createPaystackRefundReference(refund.id);
-    const claim = await store.claimRefund(refund.id, reference);
+    const claim = await store.claimRefundAttempt(
+      attempt.attempt_id,
+      expectedReference,
+      payment.provider_reference,
+    );
 
     if (claim.error || !claim.data) {
-      return "skipped";
+      return "reconciliation_required";
     }
 
-    const claimedRefund = {
-      ...refund,
-      refund_status: "processing" as const,
-      provider_reference: reference,
-    };
+    if (claim.data.attempt_id !== attempt.attempt_id) {
+      return "reconciliation_required";
+    }
+
+    if (claim.data.submit_allowed === false) {
+      // A duplicate/reused claim is never permission to submit.
+      return await reconcileAttempt(
+        attempt,
+        payment,
+        secret,
+        store,
+        dependencies,
+      );
+    }
+
+    // Only an unambiguous, newly acquired claim authorizes the POST.
+    // Treat contradictory RPC results as unsafe rather than inferring
+    // permission from submit_allowed alone.
+    if (
+      claim.data.submit_allowed !== true ||
+      claim.data.claimed !== true ||
+      claim.data.duplicate !== false
+    ) {
+      return "reconciliation_required";
+    }
 
     return await submitPaystackRefund(
-      claimedRefund,
+      attempt,
       payment,
       secret,
       store,
@@ -478,32 +606,28 @@ async function processRefund(
   }
 
   if (
-    refund.refund_status === "processing" &&
-    nonEmpty(refund.provider_reference)
+    attempt.attempt_status === "submitting" ||
+    attempt.attempt_status === "processing"
   ) {
-    const existing = await getPaystackRefund(
-      refund.provider_reference,
+    return await reconcileAttempt(
+      attempt,
+      payment,
       secret,
+      store,
       dependencies,
     );
+  }
 
-    if (existing.response?.ok && existing.body) {
-      const match = findRefundByReference(
-        existing.body.data,
-        refund.provider_reference,
-      );
-
-      if (match) {
-        return await updateVerifiedStatus(refund, payment, match, store);
-      }
-
-      // An empty collection is not proof that the refund does not exist.
-      return "reconciliation_required";
-    }
-
-    // Do not automatically re-submit after an ambiguous lookup.
-    // An operator/reconciliation process must resolve it safely.
-    return "reconciliation_required";
+  if (
+    attempt.attempt_status === "failed" ||
+    attempt.attempt_status === "succeeded" ||
+    attempt.attempt_status === "reconciliation_required"
+  ) {
+    return attempt.attempt_status === "succeeded"
+      ? "completed"
+      : attempt.attempt_status === "failed"
+      ? "failed"
+      : "reconciliation_required";
   }
 
   return "skipped";

@@ -15,6 +15,10 @@ function assertEquals(actual: unknown, expected: unknown): void {
   }
 }
 
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
 function assertThrows(fn: () => unknown): void {
   let threw = false;
 
@@ -29,15 +33,28 @@ function assertThrows(fn: () => unknown): void {
 
 const REFUND_ID = "123e4567-e89b-42d3-a456-426614174000";
 const PAYMENT_ID = "223e4567-e89b-42d3-a456-426614174000";
+const ATTEMPT_ID = "323e4567-e89b-42d3-a456-426614174000";
 const PAYMENT_REFERENCE = "paystack_transaction_123";
-const REFUND_REFERENCE = "trainr_refund_123e4567e89b42d3a456426614174000";
+const REFUND_REFERENCE = createPaystackRefundReference(ATTEMPT_ID);
+
+type AttemptStatus =
+  | "queued"
+  | "submitting"
+  | "processing"
+  | "failed"
+  | "succeeded"
+  | "reconciliation_required";
 
 type TestState = {
   refundStatus: "awaiting_integration" | "processing";
-  providerReference: string | null;
-  updatedStatus: string | null;
-  claimed: boolean;
-  fetchCalls: number;
+  attemptStatus: AttemptStatus;
+  fetchCalls: Array<{ method: string; url: string; body?: string }>;
+  claim: {
+    attempt_id: string;
+    claimed: boolean;
+    duplicate: boolean;
+    submit_allowed: boolean;
+  };
   payment: {
     id: string;
     provider: string;
@@ -47,15 +64,22 @@ type TestState = {
     status: string;
     superseded_by: string | null;
   };
+  outcomeCalls: Array<Record<string, unknown>>;
+  createAttemptCalls: string[];
+  getAttemptCalls: string[];
 };
 
 function createState(): TestState {
   return {
     refundStatus: "awaiting_integration",
-    providerReference: null,
-    updatedStatus: null,
-    claimed: true,
-    fetchCalls: 0,
+    attemptStatus: "queued",
+    fetchCalls: [],
+    claim: {
+      attempt_id: ATTEMPT_ID,
+      claimed: true,
+      duplicate: false,
+      submit_allowed: true,
+    },
     payment: {
       id: PAYMENT_ID,
       provider: "paystack",
@@ -65,6 +89,9 @@ function createState(): TestState {
       status: "successful",
       superseded_by: null,
     },
+    outcomeCalls: [],
+    createAttemptCalls: [],
+    getAttemptCalls: [],
   };
 }
 
@@ -77,14 +104,51 @@ function createRefund() {
     refund_amount: "100.00",
     currency: "NGN",
     refund_status: "awaiting_integration" as const,
-    provider_reference: null,
     updated_at: "2026-12-11T00:00:00.000Z",
   };
 }
 
+function createAttempt(state: TestState) {
+  return {
+    attempt_id: ATTEMPT_ID,
+    attempt_number: 1,
+    refund_id: REFUND_ID,
+    attempt_status: state.attemptStatus,
+    provider_reference: REFUND_REFERENCE,
+    amount: "100.00",
+    currency: "NGN",
+    transaction_reference: PAYMENT_REFERENCE,
+  };
+}
+
+function providerRefund(
+  status = "processed",
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    status,
+    reference: REFUND_REFERENCE,
+    amount: 10000,
+    currency: "NGN",
+    transaction: { reference: PAYMENT_REFERENCE },
+    ...overrides,
+  };
+}
+
+function processedResponse(): Response {
+  return Response.json({
+    status: true,
+    message: "Refund processed",
+    data: providerRefund(),
+  });
+}
+
 function createDependencies(
   state: TestState,
-  providerResponse?: () => Response | Promise<Response>,
+  providerResponse?: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Response | Promise<Response>,
 ): ProcessorDependencies {
   const store: RefundStore = {
     async listRefunds(status) {
@@ -97,36 +161,73 @@ function createDependencies(
         };
       }
 
-      if (state.refundStatus === "processing") {
-        return {
-          data: [{
+      return {
+        data: state.refundStatus === "processing"
+          ? [{
             ...createRefund(),
             refund_status: "processing",
-            provider_reference: state.providerReference,
-          }],
-          error: null,
-        };
-      }
-
-      return { data: [], error: null };
+          }]
+          : [],
+        error: null,
+      };
     },
 
     async getPayment() {
       return { data: state.payment, error: null };
     },
 
-    async claimRefund(_refundId, reference) {
-      if (!state.claimed) return { data: false, error: null };
-
+    async createRefundAttempt(refundId) {
+      state.createAttemptCalls.push(refundId);
       state.refundStatus = "processing";
-      state.providerReference = reference;
-      return { data: true, error: null };
+      return {
+        data: createAttempt(state),
+        error: null,
+      };
     },
 
-    async updateRefundStatus(_refundId, _providerReference, status) {
-      state.updatedStatus = status;
-      state.refundStatus = "processing";
-      return { data: true, error: null };
+    async getRefundAttempt(refundId) {
+      state.getAttemptCalls.push(refundId);
+      return {
+        data: createAttempt(state),
+        error: null,
+      };
+    },
+
+    async claimRefundAttempt(attemptId, providerReference, transactionReference) {
+      assertEquals(attemptId, ATTEMPT_ID);
+      assertEquals(providerReference, REFUND_REFERENCE);
+      assertEquals(transactionReference, PAYMENT_REFERENCE);
+
+      if (state.claim.submit_allowed) {
+        state.attemptStatus = "submitting";
+        state.refundStatus = "processing";
+      }
+
+      return { data: state.claim, error: null };
+    },
+
+    async recordRefundAttemptOutcome(args) {
+      state.outcomeCalls.push(args);
+
+      const nextStatus: AttemptStatus = args.providerStatus === "processed"
+        ? "succeeded"
+        : args.providerStatus === "failed"
+        ? "failed"
+        : args.providerStatus === "pending" ||
+            args.providerStatus === "processing"
+        ? "processing"
+        : "reconciliation_required";
+
+      state.attemptStatus = nextStatus;
+
+      return {
+        data: {
+          attempt_id: ATTEMPT_ID,
+          attempt_status: nextStatus,
+          duplicate: false,
+        },
+        error: null,
+      };
     },
   };
 
@@ -134,10 +235,18 @@ function createDependencies(
     getExpectedSecret: () => "test-processor-secret",
     getPaystackSecret: () => "test-paystack-secret",
     createStore: () => store,
-    fetch: async () => {
-      state.fetchCalls++;
+    fetch: async (input, init) => {
+      const url = input instanceof Request
+        ? input.url
+        : String(input);
+      const method = init?.method ?? "GET";
+      state.fetchCalls.push({
+        method,
+        url,
+        body: typeof init?.body === "string" ? init.body : undefined,
+      });
 
-      if (providerResponse) return await providerResponse();
+      if (providerResponse) return await providerResponse(input, init);
 
       throw new Error("Unexpected provider request in test.");
     },
@@ -150,20 +259,6 @@ function processorRequest(secret = "test-processor-secret"): Request {
   return new Request("https://trainr.test/process-refunds", {
     method: "POST",
     headers: { "x-processor-secret": secret },
-  });
-}
-
-function processedResponse(): Response {
-  return Response.json({
-    status: true,
-    message: "Refund processed",
-    data: {
-      status: "processed",
-      reference: REFUND_REFERENCE,
-      amount: 10000,
-      currency: "NGN",
-      transaction: { reference: PAYMENT_REFERENCE },
-    },
   });
 }
 
@@ -190,12 +285,17 @@ Deno.test("nairaToKobo rejects invalid and unsafe amounts", () => {
   }
 });
 
-Deno.test("creates a stable Paystack reference from a refund UUID", () => {
+Deno.test("creates a stable Paystack reference from an attempt UUID", () => {
   assertEquals(
-    createPaystackRefundReference(REFUND_ID),
+    createPaystackRefundReference(ATTEMPT_ID),
     REFUND_REFERENCE,
   );
   assertThrows(() => createPaystackRefundReference("not-a-uuid"));
+  assert(
+    REFUND_REFERENCE !==
+      createPaystackRefundReference(REFUND_ID),
+    "Distinct attempts must not reuse a refund-level provider reference.",
+  );
 });
 
 Deno.test("rejects unauthorised processor requests before creating a store", async () => {
@@ -215,7 +315,7 @@ Deno.test("rejects unauthorised processor requests before creating a store", asy
 
   assertEquals(response.status, 401);
   assertEquals(storeCreated, false);
-  assertEquals(state.fetchCalls, 0);
+  assertEquals(state.fetchCalls.length, 0);
 });
 
 Deno.test("rejects methods other than POST", async () => {
@@ -231,62 +331,146 @@ Deno.test("rejects methods other than POST", async () => {
   assertEquals(response.status, 405);
 });
 
-Deno.test("submits and records a verified processed refund", async () => {
+Deno.test("rejects missing Paystack configuration before creating the store", async () => {
   const state = createState();
-  const dependencies = createDependencies(state, processedResponse);
+  const dependencies = createDependencies(state);
+  dependencies.getPaystackSecret = () => undefined;
+  let storeCreated = false;
+  dependencies.createStore = () => {
+    storeCreated = true;
+    throw new Error("Store should not be created.");
+  };
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
 
+  assertEquals(response.status, 500);
+  assertEquals(storeCreated, false);
+  assertEquals(state.fetchCalls.length, 0);
+});
+
+Deno.test("submits a queued attempt and records a verified processed refund", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state, () => processedResponse());
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.success, true);
   assertEquals(body.examined, 1);
   assertEquals(body.counts.completed, 1);
-  assertEquals(state.providerReference, REFUND_REFERENCE);
-  assertEquals(state.updatedStatus, "completed");
-  assertEquals(state.fetchCalls, 1);
+  assertEquals(state.createAttemptCalls, [REFUND_ID]);
+  assertEquals(state.getAttemptCalls, []);
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "POST");
+  assertEquals(JSON.parse(state.fetchCalls[0].body ?? "{}"), {
+    transaction: PAYMENT_REFERENCE,
+    amount: 10000,
+    currency: "NGN",
+    reference: REFUND_REFERENCE,
+  });
+  assertEquals(state.outcomeCalls.length, 1);
+  assertEquals(state.outcomeCalls[0], {
+    attemptId: ATTEMPT_ID,
+    providerReference: REFUND_REFERENCE,
+    transactionReference: PAYMENT_REFERENCE,
+    providerStatus: "processed",
+    amountKobo: 10000,
+    currency: "NGN",
+  });
+  assertEquals(state.attemptStatus, "succeeded");
 });
 
-Deno.test("does not submit when the conditional claim fails", async () => {
+Deno.test("does not submit when claim explicitly denies submission and lookup is empty", async () => {
   const state = createState();
-  state.claimed = false;
+  state.claim = {
+    attempt_id: ATTEMPT_ID,
+    claimed: false,
+    duplicate: true,
+    submit_allowed: false,
+  };
 
-  const dependencies = createDependencies(state, processedResponse);
+  const dependencies = createDependencies(state, (_input, init) => {
+    assertEquals(init?.method ?? "GET", "GET");
+    return Response.json({ status: true, data: [] });
+  });
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
-  assertEquals(body.counts.skipped, 1);
-  assertEquals(state.fetchCalls, 0);
-  assertEquals(state.updatedStatus, null);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "GET");
+  assertEquals(state.outcomeCalls.length, 0);
+});
+
+Deno.test("fails closed when claim response has inconsistent attempt identity", async () => {
+  const state = createState();
+  state.claim = {
+    attempt_id: "423e4567-e89b-42d3-a456-426614174000",
+    claimed: true,
+    duplicate: false,
+    submit_allowed: true,
+  };
+
+  const dependencies = createDependencies(state, () => processedResponse());
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 0);
+});
+
+Deno.test("fails closed when claim says submission is allowed but not claimed", async () => {
+  const state = createState();
+  state.claim = {
+    attempt_id: ATTEMPT_ID,
+    claimed: false,
+    duplicate: true,
+    submit_allowed: true,
+  };
+
+  const dependencies = createDependencies(state, () => processedResponse());
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 0);
 });
 
 Deno.test("rejects a mismatch between recorded original and payment amounts", async () => {
   const state = createState();
   state.payment.amount = "151.00";
-
-  const dependencies = createDependencies(state, processedResponse);
+  const dependencies = createDependencies(state, () => processedResponse());
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.counts.reconciliation_required, 1);
-  assertEquals(state.fetchCalls, 0);
-  assertEquals(state.providerReference, null);
+  assertEquals(state.fetchCalls.length, 0);
+  assertEquals(state.createAttemptCalls.length, 0);
 });
 
 Deno.test("does not automatically resubmit after an ambiguous provider timeout", async () => {
@@ -295,206 +479,290 @@ Deno.test("does not automatically resubmit after an ambiguous provider timeout",
     throw new Error("Simulated network timeout.");
   });
 
-  const response = await handleRefundProcessorRequest(
+  const firstResponse = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
+  const firstBody = await firstResponse.json();
 
-  const body = await response.json();
-
-  assertEquals(response.status, 200);
-  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(firstResponse.status, 200);
+  assertEquals(firstBody.counts.reconciliation_required, 1);
   assertEquals(state.refundStatus, "processing");
-  assertEquals(state.providerReference, REFUND_REFERENCE);
-  assertEquals(state.updatedStatus, null);
-  assertEquals(state.fetchCalls, 1);
+  assertEquals(state.attemptStatus, "submitting");
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "POST");
+  assertEquals(state.outcomeCalls.length, 0);
+
+  // The next scheduled invocation sees the existing processing parent and
+  // must reconcile with GET rather than repeat the ambiguous POST.
+  const secondDependencies = createDependencies(state, (_input, init) => {
+    assertEquals(init?.method ?? "GET", "GET");
+    return Response.json({ status: true, data: [] });
+  });
+  const secondResponse = await handleRefundProcessorRequest(
+    processorRequest(),
+    secondDependencies,
+  );
+  const secondBody = await secondResponse.json();
+
+  assertEquals(secondResponse.status, 200);
+  assertEquals(secondBody.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 2);
+  assertEquals(state.fetchCalls[1].method, "GET");
 });
 
-Deno.test("keeps needs-attention refunds in processing for reconciliation", async () => {
+Deno.test("keeps needs-attention provider results in reconciliation without recording a false outcome", async () => {
   const state = createState();
   const dependencies = createDependencies(state, () =>
     Response.json({
       status: true,
-      data: {
-        status: "needs-attention",
-        reference: REFUND_REFERENCE,
-        amount: 10000,
-        currency: "NGN",
-        transaction: { reference: PAYMENT_REFERENCE },
-      },
+      data: providerRefund("needs-attention"),
     }));
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.counts.reconciliation_required, 1);
-  assertEquals(state.updatedStatus, null);
-  assertEquals(state.refundStatus, "processing");
+  assertEquals(state.outcomeCalls.length, 0);
+  assertEquals(state.attemptStatus, "submitting");
 });
 
 Deno.test("does not process superseded original payments", async () => {
   const state = createState();
   state.payment.superseded_by = "another-payment-id";
-
-  const dependencies = createDependencies(state, processedResponse);
+  const dependencies = createDependencies(state, () => processedResponse());
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.counts.reconciliation_required, 1);
-  assertEquals(state.fetchCalls, 0);
+  assertEquals(state.fetchCalls.length, 0);
+  assertEquals(state.createAttemptCalls.length, 0);
 });
 
-Deno.test("Paystack 409 reconciles an existing refund by exact reference", async () => {
+Deno.test("reconciles a duplicate provider reference using an exact GET match", async () => {
   const state = createState();
-  const dependencies = createDependencies(state);
+  state.claim = {
+    attempt_id: ATTEMPT_ID,
+    claimed: false,
+    duplicate: true,
+    submit_allowed: false,
+  };
 
-  dependencies.fetch = async (_input, init) => {
-    state.fetchCalls++;
-
-    if (init?.method === "POST") {
-      return new Response(
-        JSON.stringify({ status: false, message: "Duplicate reference" }),
-        { status: 409, headers: { "Content-Type": "application/json" } },
-      );
-    }
-
+  const dependencies = createDependencies(state, (_input, init) => {
+    assertEquals(init?.method ?? "GET", "GET");
     return Response.json({
       status: true,
-      data: [{
-        status: "processed",
-        reference: REFUND_REFERENCE,
-        amount: 10000,
-        currency: "NGN",
-        transaction_reference: PAYMENT_REFERENCE,
-      }],
+      data: [providerRefund()],
     });
-  };
+  });
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.counts.completed, 1);
-  assertEquals(state.fetchCalls, 2);
-  assertEquals(state.updatedStatus, "completed");
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "GET");
+  assertEquals(state.outcomeCalls.length, 1);
+  assertEquals(state.attemptStatus, "succeeded");
 });
 
-Deno.test("Paystack 409 with mismatched amount requires reconciliation", async () => {
+Deno.test("requires reconciliation when provider lookup returns a mismatched amount", async () => {
   const state = createState();
-  const dependencies = createDependencies(state);
+  state.claim = {
+    attempt_id: ATTEMPT_ID,
+    claimed: false,
+    duplicate: true,
+    submit_allowed: false,
+  };
 
-  dependencies.fetch = async (_input, init) => {
-    state.fetchCalls++;
-
-    if (init?.method === "POST") {
-      return new Response("{}", { status: 409 });
-    }
-
-    return Response.json({
+  const dependencies = createDependencies(state, () =>
+    Response.json({
       status: true,
-      data: [{
-        status: "processed",
-        reference: REFUND_REFERENCE,
-        amount: 9999,
-        currency: "NGN",
-        transaction_reference: PAYMENT_REFERENCE,
-      }],
-    });
-  };
+      data: [providerRefund("processed", { amount: 9999 })],
+    }));
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.counts.reconciliation_required, 1);
-  assertEquals(state.fetchCalls, 2);
-  assertEquals(state.updatedStatus, null);
-  assertEquals(state.refundStatus, "processing");
+  assertEquals(state.outcomeCalls.length, 0);
 });
 
-Deno.test("Paystack 409 with an empty lookup does not resubmit", async () => {
+Deno.test("requires reconciliation when provider lookup has duplicate exact references", async () => {
   const state = createState();
-  const dependencies = createDependencies(state);
-
-  dependencies.fetch = async (_input, init) => {
-    state.fetchCalls++;
-
-    if (init?.method === "POST") {
-      return new Response("{}", { status: 409 });
-    }
-
-    return Response.json({ status: true, data: [] });
+  state.claim = {
+    attempt_id: ATTEMPT_ID,
+    claimed: false,
+    duplicate: true,
+    submit_allowed: false,
   };
+
+  const dependencies = createDependencies(state, () =>
+    Response.json({
+      status: true,
+      data: [providerRefund(), providerRefund()],
+    }));
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
-
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.counts.reconciliation_required, 1);
-  assertEquals(state.fetchCalls, 2);
-  assertEquals(state.updatedStatus, null);
-  assertEquals(state.refundStatus, "processing");
+  assertEquals(state.outcomeCalls.length, 0);
 });
 
-Deno.test("existing processing refund is reconciled without another POST", async () => {
+Deno.test("requires reconciliation when provider lookup is empty and never resubmits", async () => {
   const state = createState();
   state.refundStatus = "processing";
-  state.providerReference = REFUND_REFERENCE;
+  state.attemptStatus = "submitting";
 
-  const dependencies = createDependencies(state);
-
-  dependencies.fetch = async (_input, init) => {
-    state.fetchCalls++;
-
-    if (init?.method === "POST") {
-      throw new Error("Existing processing refund must not be resubmitted.");
-    }
-
-    return Response.json({
-      status: true,
-      data: [{
-        status: "processed",
-        reference: REFUND_REFERENCE,
-        amount: 10000,
-        currency: "NGN",
-        transaction_reference: PAYMENT_REFERENCE,
-      }],
-    });
-  };
+  const dependencies = createDependencies(state, (_input, init) => {
+    assertEquals(init?.method ?? "GET", "GET");
+    return Response.json({ status: true, data: [] });
+  });
 
   const response = await handleRefundProcessorRequest(
     processorRequest(),
     dependencies,
   );
+  const body = await response.json();
 
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "GET");
+});
+
+Deno.test("existing processing attempt is reconciled without another POST", async () => {
+  const state = createState();
+  state.refundStatus = "processing";
+  state.attemptStatus = "processing";
+
+  const dependencies = createDependencies(state, (_input, init) => {
+    assertEquals(init?.method ?? "GET", "GET");
+    return Response.json({
+      status: true,
+      data: [providerRefund("processed")],
+    });
+  });
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
   const body = await response.json();
 
   assertEquals(response.status, 200);
   assertEquals(body.examined, 1);
   assertEquals(body.counts.completed, 1);
-  assertEquals(state.fetchCalls, 1);
-  assertEquals(state.updatedStatus, "completed");
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "GET");
+  assertEquals(state.getAttemptCalls, [REFUND_ID]);
+  assertEquals(state.attemptStatus, "succeeded");
+});
+
+Deno.test("terminal failed attempt is not submitted or reconciled again", async () => {
+  const state = createState();
+  state.refundStatus = "processing";
+  state.attemptStatus = "failed";
+  const dependencies = createDependencies(state);
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.failed, 1);
+  assertEquals(state.fetchCalls.length, 0);
+});
+
+Deno.test("terminal succeeded attempt is counted completed without provider calls", async () => {
+  const state = createState();
+  state.refundStatus = "processing";
+  state.attemptStatus = "succeeded";
+  const dependencies = createDependencies(state);
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.completed, 1);
+  assertEquals(state.fetchCalls.length, 0);
+});
+
+Deno.test("attempt identity mismatch fails closed before provider submission", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state);
+  const originalCreate = dependencies.createStore;
+
+  dependencies.createStore = () => {
+    const store = originalCreate();
+    const original = store.createRefundAttempt;
+    store.createRefundAttempt = async (refundId) => {
+      const result = await original(refundId);
+      return {
+        ...result,
+        data: result.data
+          ? { ...result.data, refund_id: PAYMENT_ID }
+          : null,
+      };
+    };
+    return store;
+  };
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 0);
+});
+
+Deno.test("provider result with mismatched transaction reference is not recorded", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state, () =>
+    Response.json({
+      status: true,
+      data: providerRefund("processed", {
+        transaction: { reference: "different-transaction" },
+      }),
+    }));
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.outcomeCalls.length, 0);
 });
