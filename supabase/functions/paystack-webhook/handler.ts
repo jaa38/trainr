@@ -74,7 +74,8 @@ export type WebhookProcessor = (args: {
 
 type WebhookDependencies = {
   getSecretKey: () => string | undefined;
-  processEvent: WebhookProcessor;
+  processChargeEvent: WebhookProcessor;
+  processRefundEvent: WebhookProcessor;
 };
 
 export async function handlePaystackWebhook(
@@ -218,7 +219,11 @@ export async function handlePaystackWebhook(
   const eventKey = `${eventKeyPrefix}${eventIdentity}`;
 
   try {
-    const { data: result, error } = await dependencies.processEvent({
+    const processor = isRefundEvent
+      ? dependencies.processRefundEvent
+      : dependencies.processChargeEvent;
+
+    const { data: result, error } = await processor({
       eventKey,
       eventType: event.event,
       reference,
@@ -250,10 +255,13 @@ export async function handlePaystackWebhook(
     };
 
     if (
-      outcome.event_status === "received" ||
-      outcome.event_status === "processing"
+      outcome.event_status !== "processed" &&
+      outcome.event_status !== "reconciliation_required"
     ) {
-      return jsonResponse({ error: "Event processing is incomplete." }, 500);
+      return jsonResponse(
+        { error: "Webhook processing did not reach a recognised terminal state." },
+        500,
+      );
     }
 
     return jsonResponse({

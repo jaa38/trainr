@@ -37,10 +37,11 @@ function mockProcessor(
   return async () => ({ data: result, error: failure });
 }
 
-function dependencies(processEvent: WebhookProcessor = mockProcessor()) {
+function dependencies(processor: WebhookProcessor = mockProcessor()) {
   return {
     getSecretKey: () => secret,
-    processEvent,
+    processChargeEvent: processor,
+    processRefundEvent: processor,
   };
 }
 
@@ -154,6 +155,87 @@ Deno.test("sends a valid signed event to the processor", async () => {
     received?.amountKobo !== 2000000
   ) {
     throw new Error("Expected the event details to reach the processor");
+  }
+});
+
+Deno.test("routes charge events exclusively to the charge processor", async () => {
+  let chargeCalls = 0;
+  let refundCalls = 0;
+
+  const deps = dependencies();
+  const body = JSON.stringify({
+    event: "charge.success",
+    data: {
+      id: 12347,
+      reference: "trainr_charge_routing_test",
+      status: "success",
+      amount: 200000,
+      currency: "NGN",
+    },
+  });
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    {
+      ...deps,
+      processChargeEvent: async () => {
+        chargeCalls++;
+        return { data: [{ event_status: "processed" }], error: null };
+      },
+      processRefundEvent: async () => {
+        refundCalls++;
+        return { data: [{ event_status: "processed" }], error: null };
+      },
+    },
+  );
+
+  if (response.status !== 200 || chargeCalls !== 1 || refundCalls !== 0) {
+    throw new Error("Charge events must call only the charge processor");
+  }
+});
+
+Deno.test("routes refund events exclusively to the refund processor", async () => {
+  let chargeCalls = 0;
+  let refundCalls = 0;
+
+  const deps = dependencies();
+  const body = JSON.stringify({
+    event: "refund.processed",
+    data: {
+      id: 12348,
+      refund_reference: "trainr_refund_routing_test",
+      transaction_reference: "trainr_payment_routing_test",
+      status: "processed",
+      amount: 200000,
+      currency: "NGN",
+    },
+  });
+
+  const response = await handlePaystackWebhook(
+    new Request("https://example.test/webhook", {
+      method: "POST",
+      headers: { "x-paystack-signature": await sign(body) },
+      body,
+    }),
+    {
+      ...deps,
+      processChargeEvent: async () => {
+        chargeCalls++;
+        return { data: [{ event_status: "processed" }], error: null };
+      },
+      processRefundEvent: async () => {
+        refundCalls++;
+        return { data: [{ event_status: "processed" }], error: null };
+      },
+    },
+  );
+
+  if (response.status !== 200 || refundCalls !== 1 || chargeCalls !== 0) {
+    throw new Error("Refund events must call only the refund processor");
   }
 });
 
@@ -486,7 +568,11 @@ Deno.test("keeps missing and malformed refund amounts null", async () => {
     dependencies(async (args) => {
       missingAmount = args;
       return {
-        data: [{ event_status: "processed" }],
+        data: [{
+          event_status: "reconciliation_required",
+          duplicate: false,
+          message: "Incomplete refund payload",
+        }],
         error: null,
       };
     }),
@@ -495,9 +581,12 @@ Deno.test("keeps missing and malformed refund amounts null", async () => {
   if (
     missingResponse.status !== 200 ||
     missingAmount?.amountKobo !== null ||
-    missingAmount.refundReference !== null
+    missingAmount.refundReference !== null ||
+    missingAmount.transactionReference !== "trainr_payment_90004"
   ) {
-    throw new Error("Expected missing refund fields to remain null");
+    throw new Error(
+      "Incomplete refund events must be retained for reconciliation",
+    );
   }
 });
 
@@ -615,3 +704,37 @@ Deno.test("hashes oversized event IDs to respect the database key limit", async 
     throw new Error("Oversized event ID was not safely hashed");
   }
 });
+
+Deno.test("rejects unknown or missing database event statuses", async () => {
+  for (const outcome of [
+    { event_status: "unknown", duplicate: false },
+    { duplicate: false },
+  ]) {
+    const body = JSON.stringify({
+      event: "charge.success",
+      data: {
+        id: 12351,
+        reference: "trainr_unknown_outcome",
+        status: "success",
+        amount: 2000000,
+        currency: "NGN",
+      },
+    });
+
+    const response = await handlePaystackWebhook(
+      new Request("https://example.test/webhook", {
+        method: "POST",
+        headers: { "x-paystack-signature": await sign(body) },
+        body,
+      }),
+      dependencies(mockProcessor([outcome])),
+    );
+
+    if (response.status !== 500) {
+      throw new Error(
+        `Expected 500 for invalid event status, got ${response.status}`,
+      );
+    }
+  }
+});
+
