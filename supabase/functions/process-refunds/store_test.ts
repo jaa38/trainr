@@ -272,6 +272,39 @@ Deno.test("getRefundAttempt returns null when the RPC has no attempt", async () 
   }]);
 });
 
+Deno.test("getRefundAttempt restores refund ID omitted by the read RPC", async () => {
+  const rpcAttempt = {
+    attempt_id: "attempt-test-id",
+    attempt_number: 1,
+    attempt_status: "processing",
+    provider_reference: "trainr_refund_attempttestid",
+    transaction_reference: "paystack-transaction-reference",
+    amount: "1250.00",
+    currency: "NGN",
+    provider_status: "pending",
+    submitted_at: "2026-12-14T10:00:00Z",
+    created_at: "2026-12-14T09:59:00Z",
+    updated_at: "2026-12-14T10:00:00Z",
+    last_reconciled_at: null,
+  };
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      get_payment_refund_attempt_for_processing: {
+        data: rpcAttempt,
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.getRefundAttempt("refund-test-id");
+
+  assertEquals(result.error, null);
+  assertEquals(result.data?.refund_id, "refund-test-id");
+  assertEquals(result.data?.attempt_id, "attempt-test-id");
+  assertEquals(result.data?.attempt_status, "processing");
+});
+
 Deno.test("claimRefundAttempt calls the claim RPC with exact attempt identity", async () => {
   const claim = {
     attempt_id: "attempt-test-id",

@@ -106,7 +106,10 @@ function parseAttempt(
     return null;
   }
 
-  return value as RefundAttempt;
+  return {
+    ...value,
+    refund_id: value.refund_id ?? fallbackRefundId,
+  } as RefundAttempt;
 }
 
 function parseClaim(value: unknown): RefundAttemptClaim | null {
