@@ -235,8 +235,8 @@ export function createRefundStore(
         return { data: null, error: null };
       }
 
-      const attempt = parseAttempt(unwrapped);
-
+      const attempt = parseAttempt(unwrapped, refundId);
+      
       return attempt ? { data: attempt, error: null } : {
         data: null,
         error: {
