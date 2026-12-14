@@ -48,7 +48,7 @@ type AttemptStatus =
 type TestState = {
   refundStatus: "awaiting_integration" | "processing";
   attemptStatus: AttemptStatus;
-  fetchCalls: Array<{ method: string; url: string; body?: string }>;
+  fetchCalls: { method: string; url: string; body?: string }[];
   claim: {
     attempt_id: string;
     claimed: boolean;
@@ -64,7 +64,7 @@ type TestState = {
     status: string;
     superseded_by: string | null;
   };
-  outcomeCalls: Array<Record<string, unknown>>;
+  outcomeCalls: Record<string, unknown>[];
   createAttemptCalls: string[];
   getAttemptCalls: string[];
 };
@@ -114,7 +114,9 @@ function createAttempt(state: TestState) {
     attempt_number: 1,
     refund_id: REFUND_ID,
     attempt_status: state.attemptStatus,
-    provider_reference: REFUND_REFERENCE,
+    provider_reference: state.attemptStatus === "queued"
+      ? null
+      : REFUND_REFERENCE,
     amount: "100.00",
     currency: "NGN",
     transaction_reference: PAYMENT_REFERENCE,
@@ -193,7 +195,11 @@ function createDependencies(
       };
     },
 
-    async claimRefundAttempt(attemptId, providerReference, transactionReference) {
+    async claimRefundAttempt(
+      attemptId,
+      providerReference,
+      transactionReference,
+    ) {
       assertEquals(attemptId, ATTEMPT_ID);
       assertEquals(providerReference, REFUND_REFERENCE);
       assertEquals(transactionReference, PAYMENT_REFERENCE);
@@ -236,9 +242,7 @@ function createDependencies(
     getPaystackSecret: () => "test-paystack-secret",
     createStore: () => store,
     fetch: async (input, init) => {
-      const url = input instanceof Request
-        ? input.url
-        : String(input);
+      const url = input instanceof Request ? input.url : String(input);
       const method = init?.method ?? "GET";
       state.fetchCalls.push({
         method,
@@ -387,6 +391,35 @@ Deno.test("submits a queued attempt and records a verified processed refund", as
   assertEquals(state.attemptStatus, "succeeded");
 });
 
+Deno.test("rejects an attempt amount that differs from the approved refund amount", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state);
+  const createStore = dependencies.createStore;
+
+  dependencies.createStore = () => {
+    const store = createStore();
+    const createAttempt = store.createRefundAttempt;
+    store.createRefundAttempt = async (refundId) => {
+      const result = await createAttempt(refundId);
+      return {
+        ...result,
+        data: result.data ? { ...result.data, amount: "99.00" } : null,
+      };
+    };
+    return store;
+  };
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 0);
+});
+
 Deno.test("does not submit when claim explicitly denies submission and lookup is empty", async () => {
   const state = createState();
   state.claim = {
@@ -511,12 +544,33 @@ Deno.test("does not automatically resubmit after an ambiguous provider timeout",
   assertEquals(state.fetchCalls[1].method, "GET");
 });
 
-Deno.test("keeps needs-attention provider results in reconciliation without recording a false outcome", async () => {
+Deno.test("persists verified needs-attention evidence as reconciliation_required", async () => {
   const state = createState();
   const dependencies = createDependencies(state, () =>
     Response.json({
       status: true,
       data: providerRefund("needs-attention"),
+    }));
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.outcomeCalls.length, 1);
+  assertEquals(state.outcomeCalls[0].providerStatus, "needs-attention");
+  assertEquals(state.attemptStatus, "reconciliation_required");
+});
+
+Deno.test("does not persist an unsupported provider status", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state, () =>
+    Response.json({
+      status: true,
+      data: providerRefund("unexpected-provider-state"),
     }));
 
   const response = await handleRefundProcessorRequest(
@@ -727,9 +781,7 @@ Deno.test("attempt identity mismatch fails closed before provider submission", a
       const result = await original(refundId);
       return {
         ...result,
-        data: result.data
-          ? { ...result.data, refund_id: PAYMENT_ID }
-          : null,
+        data: result.data ? { ...result.data, refund_id: PAYMENT_ID } : null,
       };
     };
     return store;

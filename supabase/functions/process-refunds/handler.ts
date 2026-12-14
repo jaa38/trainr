@@ -37,7 +37,7 @@ type RefundAttempt = {
   attempt_number: number;
   refund_id: string;
   attempt_status: AttemptStatus;
-  provider_reference: string;
+  provider_reference: string | null;
   amount: string | number;
   currency: string;
   transaction_reference: string;
@@ -310,14 +310,35 @@ async function recordVerifiedOutcome(
   payment: OriginalPayment,
   store: RefundStore,
 ): Promise<Outcome> {
-  const outcome = validateProviderRefund(providerRefund, attempt, payment);
+  if (!nonEmpty(attempt.provider_reference)) {
+    return "reconciliation_required";
+  }
 
-  if (!outcome || outcome === "reconciliation_required") {
+  const outcome = validateProviderRefund(providerRefund, attempt, payment);
+  const providerStatus = providerRefund.status;
+
+  if (!outcome || !nonEmpty(providerStatus)) {
+    return "reconciliation_required";
+  }
+
+  const supportedProviderStatus = [
+    "pending",
+    "processing",
+    "processed",
+    "failed",
+    "needs-attention",
+  ].includes(providerStatus);
+
+  if (
+    !supportedProviderStatus ||
+    (outcome === "reconciliation_required" &&
+      providerStatus !== "needs-attention")
+  ) {
     return "reconciliation_required";
   }
 
   const amountKobo = amountKoboFromProvider(providerRefund.amount);
-  if (amountKobo === null || !nonEmpty(providerRefund.status)) {
+  if (amountKobo === null) {
     return "reconciliation_required";
   }
 
@@ -325,7 +346,7 @@ async function recordVerifiedOutcome(
     attemptId: attempt.attempt_id,
     providerReference: attempt.provider_reference,
     transactionReference: attempt.transaction_reference,
-    providerStatus: providerRefund.status,
+    providerStatus,
     amountKobo,
     currency: attempt.currency,
   });
@@ -384,6 +405,10 @@ async function reconcileAttempt(
   store: RefundStore,
   dependencies: ProcessorDependencies,
 ): Promise<Outcome> {
+  if (!nonEmpty(attempt.provider_reference)) {
+    return "reconciliation_required";
+  }
+
   const existing = await getPaystackRefund(
     attempt.provider_reference,
     secret,
@@ -546,8 +571,21 @@ async function processRefund(
     !isUuid(attempt.attempt_id) ||
     attempt.currency !== refund.currency ||
     attempt.transaction_reference !== payment.provider_reference ||
-    !nonEmpty(attempt.provider_reference)
+    (attempt.attempt_status === "queued"
+      ? attempt.provider_reference !== null &&
+        attempt.provider_reference !== createPaystackRefundReference(
+          attempt.attempt_id,
+        )
+      : !nonEmpty(attempt.provider_reference))
   ) {
+    return "reconciliation_required";
+  }
+
+  try {
+    if (nairaToKobo(attempt.amount) !== refundKobo) {
+      return "reconciliation_required";
+    }
+  } catch {
     return "reconciliation_required";
   }
 
@@ -556,9 +594,18 @@ async function processRefund(
       attempt.attempt_id,
     );
 
-    if (attempt.provider_reference !== expectedReference) {
+    if (
+      attempt.provider_reference !== null &&
+      attempt.provider_reference !== expectedReference
+    ) {
       return "reconciliation_required";
     }
+
+    const providerAttempt: RefundAttempt = {
+      ...attempt,
+      provider_reference: expectedReference,
+      transaction_reference: payment.provider_reference,
+    };
 
     const claim = await store.claimRefundAttempt(
       attempt.attempt_id,
@@ -577,7 +624,7 @@ async function processRefund(
     if (claim.data.submit_allowed === false) {
       // A duplicate/reused claim is never permission to submit.
       return await reconcileAttempt(
-        attempt,
+        providerAttempt,
         payment,
         secret,
         store,
@@ -597,7 +644,7 @@ async function processRefund(
     }
 
     return await submitPaystackRefund(
-      attempt,
+      providerAttempt,
       payment,
       secret,
       store,

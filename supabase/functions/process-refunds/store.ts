@@ -24,7 +24,7 @@ export type RefundAttempt = {
     | "failed"
     | "succeeded"
     | "reconciliation_required";
-  provider_reference: string;
+  provider_reference: string | null;
   amount: string | number;
   currency: string;
   transaction_reference: string;
@@ -94,7 +94,11 @@ function parseAttempt(
     typeof (value.refund_id ?? fallbackRefundId) !== "string" ||
     typeof value.attempt_status !== "string" ||
     !validStatuses.has(value.attempt_status) ||
-    typeof value.provider_reference !== "string" ||
+    (value.attempt_status === "queued"
+      ? value.provider_reference !== null &&
+        typeof value.provider_reference !== "string"
+      : typeof value.provider_reference !== "string" ||
+        value.provider_reference.trim() === "") ||
     typeof value.amount !== "string" && typeof value.amount !== "number" ||
     typeof value.currency !== "string" ||
     typeof value.transaction_reference !== "string"
@@ -204,14 +208,12 @@ export function createRefundStore(
 
       const attempt = parseAttempt(unwrapRpcObject(data));
 
-      return attempt
-        ? { data: attempt, error: null }
-        : {
-          data: null,
-          error: {
-            message: "create_payment_refund_attempt returned an invalid result.",
-          },
-        };
+      return attempt ? { data: attempt, error: null } : {
+        data: null,
+        error: {
+          message: "create_payment_refund_attempt returned an invalid result.",
+        },
+      };
     },
 
     async getRefundAttempt(refundId) {
@@ -232,15 +234,13 @@ export function createRefundStore(
 
       const attempt = parseAttempt(unwrapped);
 
-      return attempt
-        ? { data: attempt, error: null }
-        : {
-          data: null,
-          error: {
-            message:
-              "get_payment_refund_attempt_for_processing returned an invalid result.",
-          },
-        };
+      return attempt ? { data: attempt, error: null } : {
+        data: null,
+        error: {
+          message:
+            "get_payment_refund_attempt_for_processing returned an invalid result.",
+        },
+      };
     },
 
     async claimRefundAttempt(
@@ -263,14 +263,12 @@ export function createRefundStore(
 
       const claim = parseClaim(unwrapRpcObject(data));
 
-      return claim
-        ? { data: claim, error: null }
-        : {
-          data: null,
-          error: {
-            message: "claim_payment_refund_attempt returned an invalid result.",
-          },
-        };
+      return claim ? { data: claim, error: null } : {
+        data: null,
+        error: {
+          message: "claim_payment_refund_attempt returned an invalid result.",
+        },
+      };
     },
 
     async recordRefundAttemptOutcome(args) {
@@ -293,15 +291,13 @@ export function createRefundStore(
 
       const outcome = parseOutcome(unwrapRpcObject(data));
 
-      return outcome
-        ? { data: outcome, error: null }
-        : {
-          data: null,
-          error: {
-            message:
-              "record_payment_refund_attempt_outcome returned an invalid result.",
-          },
-        };
+      return outcome ? { data: outcome, error: null } : {
+        data: null,
+        error: {
+          message:
+            "record_payment_refund_attempt_outcome returned an invalid result.",
+        },
+      };
     },
   };
 }

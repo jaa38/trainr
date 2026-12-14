@@ -22,21 +22,21 @@ function createMockAdmin(options: {
     { data: unknown; error: unknown }
   >;
 } = {}) {
-  const queries: Array<{
+  const queries: {
     table: string;
-    operations: Array<[string, ...unknown[]]>;
-  }> = [];
+    operations: [string, ...unknown[]][];
+  }[] = [];
 
-  const rpcCalls: Array<{
+  const rpcCalls: {
     functionName: string;
     args: Record<string, unknown>;
-  }> = [];
+  }[] = [];
 
   const admin = {
     from(table: string) {
       const record = {
         table,
-        operations: [] as Array<[string, ...unknown[]]>,
+        operations: [] as [string, ...unknown[]][],
       };
 
       queries.push(record);
@@ -95,7 +95,7 @@ function createMockAdmin(options: {
 }
 
 function assertHasOperation(
-  operations: Array<[string, ...unknown[]]>,
+  operations: [string, ...unknown[]][],
   expected: [string, ...unknown[]],
 ): void {
   const found = operations.some(
@@ -115,7 +115,7 @@ const attempt = {
   attempt_number: 1,
   refund_id: "refund-test-id",
   attempt_status: "queued",
-  provider_reference: "trainr_refund_attempttestid",
+  provider_reference: null,
   amount: "1250.00",
   currency: "NGN",
   transaction_reference: "paystack-transaction-reference",
@@ -205,6 +205,50 @@ Deno.test("createRefundAttempt calls the creation RPC and parses its result", as
     functionName: "create_payment_refund_attempt",
     args: { p_refund_id: "refund-test-id" },
   }]);
+});
+
+Deno.test("createRefundAttempt accepts a queued attempt before provider reference assignment", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      create_payment_refund_attempt: {
+        data: attempt,
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.createRefundAttempt("refund-test-id");
+
+  assertEquals(result.error, null);
+  assertEquals(result.data?.attempt_status, "queued");
+  assertEquals(result.data?.provider_reference, null);
+});
+
+Deno.test("createRefundAttempt rejects a non-queued attempt without a provider reference", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      create_payment_refund_attempt: {
+        data: {
+          ...attempt,
+          attempt_status: "processing",
+          provider_reference: null,
+        },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.createRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    {
+      message: "create_payment_refund_attempt returned an invalid result.",
+    },
+  );
 });
 
 Deno.test("getRefundAttempt returns null when the RPC has no attempt", async () => {
@@ -370,8 +414,7 @@ Deno.test("invalid create RPC results fail closed", async () => {
   assertEquals(
     result.error,
     {
-      message:
-        "create_payment_refund_attempt returned an invalid result.",
+      message: "create_payment_refund_attempt returned an invalid result.",
     },
   );
 });
