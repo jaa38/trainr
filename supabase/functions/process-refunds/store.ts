@@ -5,12 +5,48 @@ type SupabaseResult<T = unknown> = {
   error: unknown;
 };
 
+type SupabaseQuery = PromiseLike<SupabaseResult<unknown>> & {
+  eq: (column: string, value: unknown) => SupabaseQuery;
+  order: (
+    column: string,
+    options: { ascending: boolean },
+  ) => SupabaseQuery;
+  limit: (count: number) => SupabaseQuery;
+  lt: (column: string, value: unknown) => SupabaseQuery;
+  maybeSingle: () => PromiseLike<SupabaseResult<unknown>>;
+};
+
+type SupabaseTableQuery = {
+  select: (columns: string) => SupabaseQuery;
+};
+
 type SupabaseAdmin = {
-  from: (table: string) => any;
+  from: (table: string) => unknown;
   rpc: (
     functionName: string,
     args: Record<string, unknown>,
-  ) => Promise<SupabaseResult>;
+  ) => PromiseLike<SupabaseResult>;
+};
+
+type RefundRecord = {
+  id: string;
+  payment_id: string;
+  provider: string;
+  original_amount: string | number;
+  refund_amount: string | number;
+  currency: string;
+  refund_status: "awaiting_integration" | "processing";
+  updated_at: string;
+};
+
+type OriginalPayment = {
+  id: string;
+  provider: string;
+  provider_reference: string | null;
+  amount: string | number;
+  currency: string;
+  status: string;
+  superseded_by: string | null;
 };
 
 export type RefundAttempt = {
@@ -77,6 +113,14 @@ function parseAttempt(
   fallbackRefundId?: string,
 ): RefundAttempt | null {
   if (!isRecord(value)) return null;
+
+  if (
+    fallbackRefundId !== undefined &&
+    typeof value.refund_id === "string" &&
+    value.refund_id !== fallbackRefundId
+  ) {
+    return null;
+  }
 
   const validStatuses = new Set([
     "queued",
@@ -161,8 +205,7 @@ export function createRefundStore(
 ): RefundStore {
   return {
     async listRefunds(status, updatedBefore, limit) {
-      let query = admin
-        .from("payment_refunds")
+      let query = (admin.from("payment_refunds") as SupabaseTableQuery)
         .select(
           "id,payment_id,provider,original_amount,refund_amount,currency,refund_status,updated_at",
         )
@@ -176,25 +219,44 @@ export function createRefundStore(
         query = query.lt("updated_at", updatedBefore);
       }
 
-      const { data, error } = await query;
+      const { data: rawData, error } = await query;
+      const normalizedError = normalizeError(error);
+
+      if (normalizedError) {
+        return { data: [], error: normalizedError };
+      }
+
+      if (!Array.isArray(rawData)) {
+        return {
+          data: [],
+          error: {
+            message: "listRefunds returned an invalid result.",
+          },
+        };
+      }
 
       return {
-        data: data ?? [],
-        error: normalizeError(error),
+        data: rawData as RefundRecord[],
+        error: null,
       };
     },
 
     async getPayment(paymentId) {
-      const { data, error } = await admin
-        .from("booking_payments")
+      const { data: rawData, error } = await (
+        admin.from("booking_payments") as SupabaseTableQuery
+      )
         .select(
           "id,provider,provider_reference,amount,currency,status,superseded_by",
         )
         .eq("id", paymentId)
         .maybeSingle();
 
+      const data = isRecord(rawData)
+        ? rawData as unknown as OriginalPayment
+        : null;
+
       return {
-        data: data ?? null,
+        data,
         error: normalizeError(error),
       };
     },
@@ -229,6 +291,16 @@ export function createRefundStore(
         return { data: null, error: normalizeError(error) };
       }
 
+      if (Array.isArray(data) && data.length > 1) {
+        return {
+          data: null,
+          error: {
+            message:
+              "get_payment_refund_attempt_for_processing returned multiple records.",
+          },
+        };
+      }
+
       const unwrapped = unwrapRpcObject(data);
 
       if (unwrapped === null) {
@@ -236,7 +308,7 @@ export function createRefundStore(
       }
 
       const attempt = parseAttempt(unwrapped, refundId);
-      
+
       return attempt ? { data: attempt, error: null } : {
         data: null,
         error: {

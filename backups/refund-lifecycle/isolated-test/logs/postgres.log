@@ -276,3 +276,25 @@
 2026-12-12 18:54:14.563 WAT [35446] LOG:  checkpoint starting: shutdown immediate
 2026-12-12 18:54:14.568 WAT [35446] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.004 s, sync=0.001 s, total=0.007 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/26D4858, redo lsn=0/26D4858
 2026-12-12 18:54:14.572 WAT [35445] LOG:  database system is shut down
+2026-12-15 10:09:57.979 WAT [10219] LOG:  starting PostgreSQL 17.11 (Homebrew) on aarch64-apple-darwin27.0.0, compiled by Apple clang version 21.0.0 (clang-2100.3.34.2), 64-bit
+2026-12-15 10:09:57.981 WAT [10219] LOG:  listening on IPv4 address "127.0.0.1", port 55432
+2026-12-15 10:09:57.983 WAT [10219] LOG:  listening on Unix socket "/tmp/.s.PGSQL.55432"
+2026-12-15 10:09:58.013 WAT [10222] LOG:  database system was shut down at 2026-12-12 18:54:14 WAT
+2026-12-15 10:09:58.035 WAT [10219] LOG:  database system is ready to accept connections
+2026-12-15 10:14:58.025 WAT [10220] LOG:  checkpoint starting: time
+2026-12-15 10:14:58.069 WAT [10220] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.012 s, sync=0.001 s, total=0.056 s; sync files=2, longest=0.001 s, average=0.001 s; distance=0 kB, estimate=0 kB; lsn=0/26D4960, redo lsn=0/26D4908
+2026-12-15 10:32:06.192 WAT [19270] ERROR:  column "table_name" does not exist at character 352
+2026-12-15 10:32:06.192 WAT [19270] STATEMENT:  SELECT c.conrelid::regclass AS table_name, c.conname, c.contype, c.convalidated, pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c WHERE c.conrelid IN ('public.trainer_bookings'::regclass, 'public.booking_cancellations'::regclass) OR c.confrelid IN ('public.trainer_bookings'::regclass, 'public.booking_cancellations'::regclass) ORDER BY table_name::text, c.conname;
+2026-12-15 10:51:00.762 WAT [28547] ERROR:  relation "supabase_migrations.schema_migrations" does not exist at character 16
+2026-12-15 10:51:00.762 WAT [28547] STATEMENT:  
+	SELECT *
+	FROM supabase_migrations.schema_migrations
+	WHERE version = '20261111130000';
+	
+2026-12-15 23:03:39.005 WAT [95324] FATAL:  database "daniel" does not exist
+2026-12-15 23:08:07.146 WAT [10220] LOG:  checkpoint starting: time
+2026-12-15 23:08:07.475 WAT [10220] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.319 s, sync=0.001 s, total=0.342 s; sync files=3, longest=0.001 s, average=0.001 s; distance=2 kB, estimate=2 kB; lsn=0/26D52F8, redo lsn=0/26D52A0
+2026-12-15 23:13:57.225 WAT [10220] LOG:  checkpoint starting: time
+2026-12-15 23:15:33.521 WAT [10220] LOG:  checkpoint complete: wrote 949 buffers (5.8%); 0 WAL file(s) added, 0 removed, 0 recycled; write=96.274 s, sync=0.017 s, total=96.297 s; sync files=303, longest=0.001 s, average=0.001 s; distance=4365 kB, estimate=4365 kB; lsn=0/2B18AA0, redo lsn=0/2B18A10
+2026-12-15 23:38:26.965 WAT [10220] LOG:  checkpoint starting: time
+2026-12-15 23:38:28.501 WAT [10220] LOG:  checkpoint complete: wrote 15 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=1.529 s, sync=0.002 s, total=1.542 s; sync files=8, longest=0.001 s, average=0.001 s; distance=36 kB, estimate=3932 kB; lsn=0/2B21AD8, redo lsn=0/2B21A80

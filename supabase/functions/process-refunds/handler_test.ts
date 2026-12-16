@@ -153,17 +153,17 @@ function createDependencies(
   ) => Response | Promise<Response>,
 ): ProcessorDependencies {
   const store: RefundStore = {
-    async listRefunds(status) {
+    listRefunds(status) {
       if (status === "awaiting_integration") {
-        return {
+        return Promise.resolve({
           data: state.refundStatus === "awaiting_integration"
             ? [createRefund()]
             : [],
           error: null,
-        };
+        });
       }
 
-      return {
+      return Promise.resolve({
         data: state.refundStatus === "processing"
           ? [{
             ...createRefund(),
@@ -171,31 +171,31 @@ function createDependencies(
           }]
           : [],
         error: null,
-      };
+      });
     },
 
-    async getPayment() {
-      return { data: state.payment, error: null };
+    getPayment() {
+      return Promise.resolve({ data: state.payment, error: null });
     },
 
-    async createRefundAttempt(refundId) {
+    createRefundAttempt(refundId) {
       state.createAttemptCalls.push(refundId);
       state.refundStatus = "processing";
-      return {
+      return Promise.resolve({
         data: createAttempt(state),
         error: null,
-      };
+      });
     },
 
-    async getRefundAttempt(refundId) {
+    getRefundAttempt(refundId) {
       state.getAttemptCalls.push(refundId);
-      return {
+      return Promise.resolve({
         data: createAttempt(state),
         error: null,
-      };
+      });
     },
 
-    async claimRefundAttempt(
+    claimRefundAttempt(
       attemptId,
       providerReference,
       transactionReference,
@@ -209,10 +209,10 @@ function createDependencies(
         state.refundStatus = "processing";
       }
 
-      return { data: state.claim, error: null };
+      return Promise.resolve({ data: state.claim, error: null });
     },
 
-    async recordRefundAttemptOutcome(args) {
+    recordRefundAttemptOutcome(args) {
       state.outcomeCalls.push(args);
 
       const nextStatus: AttemptStatus = args.providerStatus === "processed"
@@ -226,14 +226,14 @@ function createDependencies(
 
       state.attemptStatus = nextStatus;
 
-      return {
+      return Promise.resolve({
         data: {
           attempt_id: ATTEMPT_ID,
           attempt_status: nextStatus,
           duplicate: false,
         },
         error: null,
-      };
+      });
     },
   };
 
@@ -508,7 +508,7 @@ Deno.test("rejects a mismatch between recorded original and payment amounts", as
 
 Deno.test("does not automatically resubmit after an ambiguous provider timeout", async () => {
   const state = createState();
-  const dependencies = createDependencies(state, async () => {
+  const dependencies = createDependencies(state, () => {
     throw new Error("Simulated network timeout.");
   });
 
@@ -817,4 +817,74 @@ Deno.test("provider result with mismatched transaction reference is not recorded
   assertEquals(response.status, 200);
   assertEquals(body.counts.reconciliation_required, 1);
   assertEquals(state.outcomeCalls.length, 0);
+});
+
+Deno.test("outcome response with a different attempt ID fails closed", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state, () => processedResponse());
+  const originalCreateStore = dependencies.createStore;
+
+  dependencies.createStore = () => {
+    const store = originalCreateStore();
+
+    store.recordRefundAttemptOutcome = (args) => {
+      state.outcomeCalls.push(args);
+      return Promise.resolve({
+        data: {
+          attempt_id: "423e4567-e89b-42d3-a456-426614174000",
+          attempt_status: "succeeded",
+          duplicate: false,
+        },
+        error: null,
+      });
+    };
+
+    return store;
+  };
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "POST");
+  assertEquals(state.outcomeCalls.length, 1);
+  assertEquals(state.attemptStatus, "submitting");
+});
+
+Deno.test("outcome RPC error after provider success fails closed", async () => {
+  const state = createState();
+  const dependencies = createDependencies(state, () => processedResponse());
+  const originalCreateStore = dependencies.createStore;
+
+  dependencies.createStore = () => {
+    const store = originalCreateStore();
+
+    store.recordRefundAttemptOutcome = (args) => {
+      state.outcomeCalls.push(args);
+      return Promise.resolve({
+        data: null,
+        error: { message: "database unavailable" },
+      });
+    };
+
+    return store;
+  };
+
+  const response = await handleRefundProcessorRequest(
+    processorRequest(),
+    dependencies,
+  );
+  const body = await response.json();
+
+  assertEquals(response.status, 200);
+  assertEquals(body.counts.reconciliation_required, 1);
+  assertEquals(state.fetchCalls.length, 1);
+  assertEquals(state.fetchCalls[0].method, "POST");
+  assertEquals(state.outcomeCalls.length, 1);
+  assertEquals(state.attemptStatus, "submitting");
 });

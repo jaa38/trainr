@@ -61,8 +61,17 @@ function toHex(bytes: Uint8Array): string {
     .join("");
 }
 
+function toOwnedArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 async function sha256BytesHex(value: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", value);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    toOwnedArrayBuffer(value),
+  );
   return toHex(new Uint8Array(digest));
 }
 
@@ -87,7 +96,11 @@ async function verifyPaystackSignatureBytes(
     ["sign"],
   );
 
-  const digest = await crypto.subtle.sign("HMAC", key, bodyBytes);
+  const digest = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    toOwnedArrayBuffer(bodyBytes),
+  );
   const expected = toHex(new Uint8Array(digest));
   let difference = 0;
   const normalizedSignature = signature.toLowerCase();
@@ -172,7 +185,10 @@ export async function handlePaystackWebhook(
   }
 
   if (bodyBytes === null) {
-    return jsonResponse({ error: "Webhook payload exceeds the 1 MB limit." }, 413);
+    return jsonResponse(
+      { error: "Webhook payload exceeds the 1 MB limit." },
+      413,
+    );
   }
 
   let rawBody: string;
@@ -209,6 +225,17 @@ export async function handlePaystackWebhook(
     event = JSON.parse(rawBody);
   } catch {
     return jsonResponse({ error: "Invalid JSON payload." }, 400);
+  }
+
+  if (
+    !event ||
+    typeof event !== "object" ||
+    Array.isArray(event)
+  ) {
+    return jsonResponse(
+      { error: "Invalid webhook payload structure." },
+      400,
+    );
   }
 
   if (
@@ -252,9 +279,7 @@ export async function handlePaystackWebhook(
 
   // Preserve the provider's original value. The database validates and
   // normalizes constrained columns while retaining the raw payload as evidence.
-  const currency = typeof data?.currency === "string"
-    ? data.currency
-    : null;
+  const currency = typeof data?.currency === "string" ? data.currency : null;
 
   const providerStatus = typeof data?.status === "string" ? data.status : null;
 
@@ -337,7 +362,10 @@ export async function handlePaystackWebhook(
       outcome.event_status !== "reconciliation_required"
     ) {
       return jsonResponse(
-        { error: "Webhook processing did not reach a recognised terminal state." },
+        {
+          error:
+            "Webhook processing did not reach a recognised terminal state.",
+        },
         500,
       );
     }

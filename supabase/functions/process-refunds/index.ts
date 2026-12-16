@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "@supabase/supabase-js";
 import { handleRefundProcessorRequest } from "./handler.ts";
 import { createRefundStore } from "./store.ts";
 

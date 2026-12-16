@@ -351,7 +351,11 @@ async function recordVerifiedOutcome(
     currency: attempt.currency,
   });
 
-  if (result.error || !result.data) {
+  if (
+    result.error ||
+    !result.data ||
+    result.data.attempt_id !== attempt.attempt_id
+  ) {
     return "reconciliation_required";
   }
 
@@ -574,8 +578,8 @@ async function processRefund(
     (attempt.attempt_status === "queued"
       ? attempt.provider_reference !== null &&
         attempt.provider_reference !== createPaystackRefundReference(
-          attempt.attempt_id,
-        )
+            attempt.attempt_id,
+          )
       : !nonEmpty(attempt.provider_reference))
   ) {
     return "reconciliation_required";

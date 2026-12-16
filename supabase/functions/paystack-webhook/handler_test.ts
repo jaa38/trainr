@@ -45,7 +45,7 @@ function mockProcessor(
   }],
   failure: { message: string } | null = null,
 ): WebhookProcessor {
-  return async () => ({ data: result, error: failure });
+  return () => Promise.resolve({ data: result, error: failure });
 }
 
 function dependencies(processor: WebhookProcessor = mockProcessor()) {
@@ -109,9 +109,9 @@ Deno.test("rejects a request with an invalid signature", async () => {
       headers: { "x-paystack-signature": "invalid" },
       body: "{}",
     }),
-    dependencies(async () => {
+    dependencies(() => {
       processorCalled = true;
-      return { data: null, error: null };
+      return Promise.resolve({ data: null, error: null });
     }),
   );
 
@@ -141,16 +141,16 @@ Deno.test("sends a valid signed event to the processor", async () => {
       headers: { "x-paystack-signature": signature },
       body,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       received = args as unknown as Record<string, unknown>;
-      return {
+      return Promise.resolve({
         data: [{
           event_status: "processed",
           duplicate: false,
           message: "Event recorded",
         }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -193,13 +193,19 @@ Deno.test("routes charge events exclusively to the charge processor", async () =
     }),
     {
       ...deps,
-      processChargeEvent: async () => {
+      processChargeEvent: () => {
         chargeCalls++;
-        return { data: [{ event_status: "processed" }], error: null };
+        return Promise.resolve({
+          data: [{ event_status: "processed" }],
+          error: null,
+        });
       },
-      processRefundEvent: async () => {
+      processRefundEvent: () => {
         refundCalls++;
-        return { data: [{ event_status: "processed" }], error: null };
+        return Promise.resolve({
+          data: [{ event_status: "processed" }],
+          error: null,
+        });
       },
     },
   );
@@ -234,13 +240,19 @@ Deno.test("routes refund events exclusively to the refund processor", async () =
     }),
     {
       ...deps,
-      processChargeEvent: async () => {
+      processChargeEvent: () => {
         chargeCalls++;
-        return { data: [{ event_status: "processed" }], error: null };
+        return Promise.resolve({
+          data: [{ event_status: "processed" }],
+          error: null,
+        });
       },
-      processRefundEvent: async () => {
+      processRefundEvent: () => {
         refundCalls++;
-        return { data: [{ event_status: "processed" }], error: null };
+        return Promise.resolve({
+          data: [{ event_status: "processed" }],
+          error: null,
+        });
       },
     },
   );
@@ -449,16 +461,16 @@ Deno.test("parses all supported Paystack refund event types", async () => {
         headers: { "x-paystack-signature": await sign(body) },
         body,
       }),
-      dependencies(async (args) => {
+      dependencies((args) => {
         received = args;
-        return {
+        return Promise.resolve({
           data: [{
             event_status: "processed",
             duplicate: false,
             message: "Event recorded",
           }],
           error: null,
-        };
+        });
       }),
     );
 
@@ -504,12 +516,12 @@ Deno.test("parses numeric refund amounts without changing their value", async ()
       headers: { "x-paystack-signature": await sign(body) },
       body,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       received = args;
-      return {
+      return Promise.resolve({
         data: [{ event_status: "processed", duplicate: false }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -542,12 +554,12 @@ Deno.test("keeps missing and malformed refund amounts null", async () => {
         headers: { "x-paystack-signature": await sign(body) },
         body,
       }),
-      dependencies(async (args) => {
+      dependencies((args) => {
         received = args;
-        return {
+        return Promise.resolve({
           data: [{ event_status: "reconciliation_required" }],
           error: null,
-        };
+        });
       }),
     );
 
@@ -576,16 +588,16 @@ Deno.test("keeps missing and malformed refund amounts null", async () => {
       },
       body: missingAmountBody,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       missingAmount = args;
-      return {
+      return Promise.resolve({
         data: [{
           event_status: "reconciliation_required",
           duplicate: false,
           message: "Incomplete refund payload",
         }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -623,12 +635,12 @@ Deno.test("preserves existing charge event parsing", async () => {
       headers: { "x-paystack-signature": await sign(body) },
       body,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       received = args;
-      return {
+      return Promise.resolve({
         data: [{ event_status: "processed", duplicate: false }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -661,9 +673,9 @@ Deno.test("rejects unsupported refund event types before processing", async () =
       headers: { "x-paystack-signature": await sign(body) },
       body,
     }),
-    dependencies(async () => {
+    dependencies(() => {
       processorCalled = true;
-      return { data: null, error: null };
+      return Promise.resolve({ data: null, error: null });
     }),
   );
 
@@ -697,12 +709,12 @@ Deno.test("hashes oversized event IDs to respect the database key limit", async 
       headers: { "x-paystack-signature": await sign(body) },
       body,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       received = args;
-      return {
+      return Promise.resolve({
         data: [{ event_status: "processed", duplicate: false }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -738,12 +750,12 @@ Deno.test("hashes every exact signed payload and forwards webhook evidence", asy
       headers: { "x-paystack-signature": await sign(body) },
       body,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       received = args;
-      return {
+      return Promise.resolve({
         data: [{ event_status: "processed", duplicate: false }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -781,12 +793,12 @@ Deno.test("uses the payload hash as event identity when provider ID is absent", 
       headers: { "x-paystack-signature": await sign(body) },
       body,
     }),
-    dependencies(async (args) => {
+    dependencies((args) => {
       received = args;
-      return {
+      return Promise.resolve({
         data: [{ event_status: "processed", duplicate: false }],
         error: null,
-      };
+      });
     }),
   );
 
@@ -799,7 +811,9 @@ Deno.test("uses the payload hash as event identity when provider ID is absent", 
     received.eventKey !== `refund.pending:${expectedHash}` ||
     received.rawPayload !== body
   ) {
-    throw new Error("Missing provider ID must fall back to the exact payload hash");
+    throw new Error(
+      "Missing provider ID must fall back to the exact payload hash",
+    );
   }
 });
 
@@ -812,9 +826,9 @@ Deno.test("rejects webhook bodies larger than 1 MiB before processing", async ()
       method: "POST",
       body,
     }),
-    dependencies(async () => {
+    dependencies(() => {
       processorCalled = true;
-      return { data: null, error: null };
+      return Promise.resolve({ data: null, error: null });
     }),
   );
 
@@ -832,9 +846,9 @@ Deno.test("rejects invalid UTF-8 after reading the request body", async () => {
       method: "POST",
       body,
     }),
-    dependencies(async () => {
+    dependencies(() => {
       processorCalled = true;
-      return { data: null, error: null };
+      return Promise.resolve({ data: null, error: null });
     }),
   );
 
@@ -844,10 +858,12 @@ Deno.test("rejects invalid UTF-8 after reading the request body", async () => {
 });
 
 Deno.test("rejects unknown or missing database event statuses", async () => {
-  for (const outcome of [
-    { event_status: "unknown", duplicate: false },
-    { duplicate: false },
-  ]) {
+  for (
+    const outcome of [
+      { event_status: "unknown", duplicate: false },
+      { duplicate: false },
+    ]
+  ) {
     const body = JSON.stringify({
       event: "charge.success",
       data: {
@@ -873,5 +889,48 @@ Deno.test("rejects unknown or missing database event statuses", async () => {
         `Expected 500 for invalid event status, got ${response.status}`,
       );
     }
+  }
+});
+
+Deno.test("rejects non-object JSON payloads", async () => {
+  const invalidPayloads = [
+    "null",
+    "[]",
+    '"text"',
+    "42",
+  ];
+
+  let chargeCalls = 0;
+  let refundCalls = 0;
+
+  for (const body of invalidPayloads) {
+    const response = await handlePaystackWebhook(
+      new Request("https://example.test/webhook", {
+        method: "POST",
+        headers: { "x-paystack-signature": await sign(body) },
+        body,
+      }),
+      {
+        getSecretKey: () => secret,
+        processChargeEvent: () => {
+          chargeCalls++;
+          return Promise.resolve({ data: null, error: null });
+        },
+        processRefundEvent: () => {
+          refundCalls++;
+          return Promise.resolve({ data: null, error: null });
+        },
+      },
+    );
+
+    if (response.status !== 400) {
+      throw new Error(
+        `Expected 400 for ${body}, got ${response.status}`,
+      );
+    }
+  }
+
+  if (chargeCalls !== 0 || refundCalls !== 0) {
+    throw new Error("Invalid JSON structures must not reach either processor");
   }
 });

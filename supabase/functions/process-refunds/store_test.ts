@@ -21,6 +21,7 @@ function createMockAdmin(options: {
     string,
     { data: unknown; error: unknown }
   >;
+  listRefundsResult?: { data: unknown; error: unknown };
 } = {}) {
   const queries: {
     table: string;
@@ -41,7 +42,7 @@ function createMockAdmin(options: {
 
       queries.push(record);
 
-      const query: Record<string, (...args: any[]) => any> = {};
+      const query: Record<string, unknown> = {};
 
       for (
         const method of [
@@ -61,33 +62,38 @@ function createMockAdmin(options: {
         };
       }
 
-      query.maybeSingle = async () => ({
-        data: { id: "payment-test-id" },
-        error: null,
-      });
+      query.maybeSingle = () =>
+        Promise.resolve({
+          data: { id: "payment-test-id" },
+          error: null,
+        });
 
       query.then = (
         resolve: (value: unknown) => unknown,
         reject?: (reason: unknown) => unknown,
       ) =>
-        Promise.resolve({
-          data: [],
-          error: null,
-        }).then(resolve, reject);
+        Promise.resolve(
+          options.listRefundsResult ?? {
+            data: [],
+            error: null,
+          },
+        ).then(resolve, reject);
 
       return query;
     },
 
-    async rpc(
+    rpc(
       functionName: string,
       args: Record<string, unknown>,
     ) {
       rpcCalls.push({ functionName, args });
 
-      return options.rpcResults?.[functionName] ?? {
-        data: null,
-        error: null,
-      };
+      return Promise.resolve(
+        options.rpcResults?.[functionName] ?? {
+          data: null,
+          error: null,
+        },
+      );
     },
   };
 
@@ -146,6 +152,28 @@ Deno.test("listRefunds excludes legacy and non-Paystack rows", async () => {
   assertHasOperation(
     queries[0].operations,
     ["eq", "provider", "paystack"],
+  );
+});
+
+Deno.test("listRefunds reports malformed non-array data", async () => {
+  const { admin } = createMockAdmin({
+    listRefundsResult: {
+      data: { unexpected: "object" },
+      error: null,
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.listRefunds(
+    "awaiting_integration",
+    null,
+    25,
+  );
+
+  assertEquals(result.data, []);
+  assertEquals(
+    result.error,
+    { message: "listRefunds returned an invalid result." },
   );
 });
 
@@ -574,5 +602,76 @@ Deno.test("store uses RPCs for attempt mutations and never queries attempt table
       query.table === "payment_refund_attempt_events"
     ),
     "Attempt tables must not be accessed directly.",
+  );
+});
+
+Deno.test("getRefundAttempt rejects an attempt belonging to another refund", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      get_payment_refund_attempt_for_processing: {
+        data: {
+          ...attempt,
+          refund_id: "another-refund-id",
+          attempt_status: "processing",
+          provider_reference: "trainr_refund_attempttestid",
+        },
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.getRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    {
+      message:
+        "get_payment_refund_attempt_for_processing returned an invalid result.",
+    },
+  );
+});
+
+Deno.test("getRefundAttempt rejects multiple RPC records", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      get_payment_refund_attempt_for_processing: {
+        data: [attempt, attempt],
+        error: null,
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.getRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    {
+      message:
+        "get_payment_refund_attempt_for_processing returned multiple records.",
+    },
+  );
+});
+
+Deno.test("getRefundAttempt returns RPC errors without parsing data", async () => {
+  const { admin } = createMockAdmin({
+    rpcResults: {
+      get_payment_refund_attempt_for_processing: {
+        data: attempt,
+        error: { message: "refund attempt lookup unavailable" },
+      },
+    },
+  });
+  const store = createRefundStore(admin);
+
+  const result = await store.getRefundAttempt("refund-test-id");
+
+  assertEquals(result.data, null);
+  assertEquals(
+    result.error,
+    { message: "refund attempt lookup unavailable" },
   );
 });
