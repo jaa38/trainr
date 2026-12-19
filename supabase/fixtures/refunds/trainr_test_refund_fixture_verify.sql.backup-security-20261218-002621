@@ -1,0 +1,76 @@
+-- TRAINR Sprint 16 — isolated fixture verification (READ ONLY).
+-- Target ONLY: trainr-test / qlkxkemyvrlljohgrvox.
+-- Run after reviewing and applying trainr_test_refund_fixture.sql.
+
+DO $verify$
+DECLARE
+  v_count bigint;
+  v_status text;
+BEGIN
+  IF current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'Expected SQL Editor postgres context; current_user=%',current_user;
+  END IF;
+
+  IF to_regclass('public.payment_refund_attempts') IS NULL
+     OR to_regclass('public.profiles') IS NULL
+     OR to_regclass('public.booking_payments') IS NULL
+     OR to_regclass('public.booking_cancellations') IS NULL
+     OR to_regclass('public.refund_audit_logs') IS NULL
+     OR to_regclass('public.notification_outbox') IS NULL THEN
+    RAISE EXCEPTION 'One or more required fixture tables are missing.';
+  END IF;
+
+  SELECT count(*) INTO v_count FROM public.payment_refunds
+  WHERE id='00000000-0000-4000-8000-000000000016'
+    AND refund_status='awaiting_integration'
+    AND refund_amount=2500 AND original_amount=2500
+    AND refund_percentage=100 AND currency='NGN' AND provider='paystack'
+    AND provider_reference IS NULL AND status_version=1
+    AND cancellation_id='16000000-0000-4000-8000-000000000030'
+    AND booking_id='16000000-0000-4000-8000-000000000010'
+    AND payment_id='16000000-0000-4000-8000-000000000020';
+  IF v_count<>1 THEN RAISE EXCEPTION 'Parent refund fixture assertion failed; matching rows=%',v_count; END IF;
+
+  SELECT count(*) INTO v_count FROM public.booking_payments p
+  JOIN public.booking_cancellations c ON c.payment_id=p.id
+  JOIN public.payment_refunds r ON r.cancellation_id=c.id
+  WHERE r.id='00000000-0000-4000-8000-000000000016'
+    AND p.status='successful' AND p.initialization_status='initialized'
+    AND p.provider='paystack' AND p.currency=r.currency
+    AND p.amount=r.original_amount AND p.superseded_by IS NULL
+    AND p.provider_reference IS NOT NULL AND btrim(p.provider_reference)<>''
+    AND c.refund_eligible AND c.refund_percentage=r.refund_percentage
+    AND c.eligible_refund_amount=r.refund_amount AND c.currency=r.currency;
+  IF v_count<>1 THEN RAISE EXCEPTION 'Payment/cancellation eligibility assertion failed; matching rows=%',v_count; END IF;
+
+  SELECT count(*) INTO v_count FROM public.payment_refund_attempts
+  WHERE refund_id='00000000-0000-4000-8000-000000000016';
+  IF v_count<>0 THEN RAISE EXCEPTION 'Expected zero attempts before Day 3 lifecycle tests; found %',v_count; END IF;
+
+  SELECT count(*) INTO v_count FROM pg_trigger
+  WHERE NOT tgisinternal AND tgrelid='public.payment_refunds'::regclass
+    AND tgname IN ('increment_refund_status_version_before_update',
+      'payment_refunds_status_transition','enqueue_booking_refund_notification_after_change')
+    AND tgenabled='O';
+  IF v_count<>3 THEN RAISE EXCEPTION 'Expected three enabled parent refund triggers; found %',v_count; END IF;
+
+  SELECT count(*) INTO v_count FROM pg_trigger
+  WHERE NOT tgisinternal AND tgrelid='public.refund_audit_logs'::regclass
+    AND tgname='refund_audit_logs_append_only' AND tgenabled='O';
+  IF v_count<>1 THEN RAISE EXCEPTION 'Append-only audit trigger is missing or disabled.'; END IF;
+
+  SELECT count(*) INTO v_count FROM public.notification_outbox
+  WHERE idempotency_key LIKE 'refund:%';
+  IF v_count<>0 THEN RAISE EXCEPTION 'Unexpected refund notification rows before lifecycle tests: %',v_count; END IF;
+
+  SELECT refund_status INTO v_status FROM public.payment_refunds
+  WHERE id='00000000-0000-4000-8000-000000000016';
+  RAISE NOTICE 'Fixture verified. Parent status=%, attempts=0. No provider refund submitted.',v_status;
+END;
+$verify$;
+
+-- Read-only inventory for manual review.
+SELECT 'payment_refunds' AS table_name, count(*) AS rows FROM public.payment_refunds
+UNION ALL SELECT 'payment_refund_attempts',count(*) FROM public.payment_refund_attempts
+UNION ALL SELECT 'refund_audit_logs',count(*) FROM public.refund_audit_logs
+UNION ALL SELECT 'notification_outbox',count(*) FROM public.notification_outbox;

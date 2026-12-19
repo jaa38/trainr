@@ -482,7 +482,7 @@ CREATE POLICY refund_requests_read_active_reviewers
     (SELECT public.is_active_refund_reviewer())
   );
 
-REVOKE ALL ON TABLE public.refund_requests FROM anon, authenticated;
+REVOKE ALL ON TABLE public.refund_requests FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.refund_requests TO authenticated;
 GRANT ALL ON TABLE public.refund_requests TO service_role;
 
@@ -494,7 +494,7 @@ REVOKE ALL ON TABLE public.refund_request_audit_logs
 ALTER TABLE public.refund_reviews ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.refund_reviews
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.refund_reviews TO authenticated, service_role;
 
 CREATE POLICY refund_reviews_read_related_participants_or_reviewers
@@ -879,7 +879,7 @@ ALTER FUNCTION public.initiate_booking_refund(uuid, text, uuid)
   OWNER TO postgres;
 
 REVOKE ALL ON FUNCTION public.initiate_booking_refund(uuid, text, uuid)
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.initiate_booking_refund(uuid, text, uuid)
   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.initiate_booking_refund(uuid, text, uuid)
@@ -1324,7 +1324,7 @@ ALTER FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
   OWNER TO postgres;
 
 REVOKE ALL ON FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.review_booking_refund_request(uuid, text, text, integer)
@@ -1459,6 +1459,100 @@ BEGIN
   ) THEN
     RAISE EXCEPTION
       'Anonymous users must not execute the legacy review visibility helper.';
+  END IF;
+
+  -- Verify effective table privileges for all refund lifecycle tables.
+  -- has_table_privilege includes privileges inherited through PUBLIC.
+
+  IF has_table_privilege('anon', 'public.refund_requests', 'SELECT')
+    OR has_table_privilege('anon', 'public.refund_requests', 'INSERT')
+    OR has_table_privilege('anon', 'public.refund_requests', 'UPDATE')
+    OR has_table_privilege('anon', 'public.refund_requests', 'DELETE')
+    OR has_table_privilege('anon', 'public.refund_requests', 'TRUNCATE')
+    OR has_table_privilege('anon', 'public.refund_requests', 'REFERENCES')
+    OR has_table_privilege('anon', 'public.refund_requests', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'Anonymous users must have no refund_requests privileges.';
+  END IF;
+
+  IF NOT has_table_privilege('authenticated', 'public.refund_requests', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.refund_requests', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.refund_requests', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.refund_requests', 'DELETE')
+    OR has_table_privilege('authenticated', 'public.refund_requests', 'TRUNCATE')
+    OR has_table_privilege('authenticated', 'public.refund_requests', 'REFERENCES')
+    OR has_table_privilege('authenticated', 'public.refund_requests', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'Authenticated users must have SELECT only on refund_requests.';
+  END IF;
+
+  IF NOT has_table_privilege('service_role', 'public.refund_requests', 'SELECT')
+    OR NOT has_table_privilege('service_role', 'public.refund_requests', 'INSERT')
+    OR NOT has_table_privilege('service_role', 'public.refund_requests', 'UPDATE')
+    OR NOT has_table_privilege('service_role', 'public.refund_requests', 'DELETE')
+    OR NOT has_table_privilege('service_role', 'public.refund_requests', 'TRUNCATE')
+    OR NOT has_table_privilege('service_role', 'public.refund_requests', 'REFERENCES')
+    OR NOT has_table_privilege('service_role', 'public.refund_requests', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'service_role must retain full refund_requests privileges.';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.refund_request_audit_logs', 'SELECT')
+    OR has_table_privilege('anon', 'public.refund_request_audit_logs', 'INSERT')
+    OR has_table_privilege('anon', 'public.refund_request_audit_logs', 'UPDATE')
+    OR has_table_privilege('anon', 'public.refund_request_audit_logs', 'DELETE')
+    OR has_table_privilege('anon', 'public.refund_request_audit_logs', 'TRUNCATE')
+    OR has_table_privilege('anon', 'public.refund_request_audit_logs', 'REFERENCES')
+    OR has_table_privilege('anon', 'public.refund_request_audit_logs', 'TRIGGER')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'DELETE')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'TRUNCATE')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'REFERENCES')
+    OR has_table_privilege('authenticated', 'public.refund_request_audit_logs', 'TRIGGER')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'SELECT')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'INSERT')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'UPDATE')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'DELETE')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'TRUNCATE')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'REFERENCES')
+    OR has_table_privilege('service_role', 'public.refund_request_audit_logs', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'Client and service roles must have no direct audit-log privileges.';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.refund_reviews', 'SELECT')
+    OR has_table_privilege('anon', 'public.refund_reviews', 'INSERT')
+    OR has_table_privilege('anon', 'public.refund_reviews', 'UPDATE')
+    OR has_table_privilege('anon', 'public.refund_reviews', 'DELETE')
+    OR has_table_privilege('anon', 'public.refund_reviews', 'TRUNCATE')
+    OR has_table_privilege('anon', 'public.refund_reviews', 'REFERENCES')
+    OR has_table_privilege('anon', 'public.refund_reviews', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'Anonymous users must have no refund_reviews privileges.';
+  END IF;
+
+  IF NOT has_table_privilege('authenticated', 'public.refund_reviews', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.refund_reviews', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.refund_reviews', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.refund_reviews', 'DELETE')
+    OR has_table_privilege('authenticated', 'public.refund_reviews', 'TRUNCATE')
+    OR has_table_privilege('authenticated', 'public.refund_reviews', 'REFERENCES')
+    OR has_table_privilege('authenticated', 'public.refund_reviews', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'Authenticated users must have SELECT only on refund_reviews.';
+  END IF;
+
+  IF NOT has_table_privilege('service_role', 'public.refund_reviews', 'SELECT')
+    OR has_table_privilege('service_role', 'public.refund_reviews', 'INSERT')
+    OR has_table_privilege('service_role', 'public.refund_reviews', 'UPDATE')
+    OR has_table_privilege('service_role', 'public.refund_reviews', 'DELETE')
+    OR has_table_privilege('service_role', 'public.refund_reviews', 'TRUNCATE')
+    OR has_table_privilege('service_role', 'public.refund_reviews', 'REFERENCES')
+    OR has_table_privilege('service_role', 'public.refund_reviews', 'TRIGGER')
+  THEN
+    RAISE EXCEPTION 'service_role must have SELECT only on refund_reviews.';
   END IF;
 
   -- Verify refund review RLS and client privilege boundaries.

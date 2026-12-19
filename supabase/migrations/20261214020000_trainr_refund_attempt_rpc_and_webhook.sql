@@ -3,7 +3,9 @@
 -- Consolidated from the two supplied same-version migration drafts.
 -- Uses the more complete first draft as the canonical base; no SQL sections
 -- from the second draft were needed because its functionality is superseded.
--- Target: jaa38/trainr main; Supabase project is treated as production.
+-- Target: jaa38/trainr main.
+-- Validation target: isolated trainr-test Supabase project only.
+-- Original TRAINR production project remains read-only during Sprint 16.
 -- This migration is an implementation draft based on repository source review.
 -- It has NOT been executed, parsed by PostgreSQL, or tested against a disposable
 -- clone of the exact remote schema. Do not apply to production.
@@ -23,7 +25,8 @@ BEGIN;
 -- ---------------------------------------------------------------------------
 DO $preflight$
 BEGIN
-  IF to_regclass('public.refund_requests') IS NULL
+  IF to_regclass('public.payment_refunds') IS NULL
+     OR to_regclass('public.booking_payments') IS NULL
      OR to_regclass('public.payment_refund_attempts') IS NULL
      OR to_regclass('public.payment_refund_attempt_events') IS NULL
      OR to_regclass('public.paystack_refund_webhook_events') IS NULL THEN
@@ -31,28 +34,20 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='payment_refunds'
-      AND column_name='legacy_request_only'
+    SELECT 1
+    FROM pg_catalog.pg_trigger
+    WHERE tgrelid = 'public.payment_refunds'::regclass
+      AND tgname = 'payment_refunds_validate_insert'
+      AND NOT tgisinternal
   ) OR NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='payment_refunds'
-      AND column_name='refund_request_id'
-  ) THEN
-    RAISE EXCEPTION 'Refund request separation migration is not present.';
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_trigger
-    WHERE tgrelid='public.payment_refunds'::regclass
-      AND tgname='payment_refunds_validate_insert' AND NOT tgisinternal
-  ) OR NOT EXISTS (
-    SELECT 1 FROM pg_trigger
-    WHERE tgrelid='public.payment_refunds'::regclass
-      AND tgname='payment_refunds_status_transition'
+    SELECT 1
+    FROM pg_catalog.pg_trigger
+    WHERE tgrelid = 'public.payment_refunds'::regclass
+      AND tgname = 'payment_refunds_status_transition'
       AND NOT tgisinternal
   ) THEN
-    RAISE EXCEPTION 'Required parent refund integrity/status triggers are missing.';
+    RAISE EXCEPTION
+      'Required parent refund integrity/status triggers are missing.';
   END IF;
 END;
 $preflight$;
@@ -101,6 +96,18 @@ CREATE TABLE public.paystack_refund_webhook_event_conflicts (
   conflict_reason text NOT NULL DEFAULT 'event_key_payload_hash_mismatch'
 );
 
+ALTER TABLE public.paystack_refund_webhook_event_conflicts
+  ADD COLUMN conflict_status text NOT NULL DEFAULT 'open'
+    CHECK (conflict_status IN ('open', 'under_review', 'resolved', 'dismissed')),
+  ADD COLUMN reviewed_at timestamptz,
+  ADD COLUMN resolved_at timestamptz,
+  ADD COLUMN resolution_note text;
+
+-- Prevent duplicate conflict records for the same event and payload.
+CREATE UNIQUE INDEX paystack_refund_webhook_event_conflicts_event_hash_uidx
+  ON public.paystack_refund_webhook_event_conflicts
+    (event_id, received_payload_hash);
+
 ALTER TABLE public.paystack_refund_webhook_event_conflicts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.paystack_refund_webhook_event_conflicts
   FROM PUBLIC, anon, authenticated, service_role;
@@ -113,12 +120,33 @@ REVOKE ALL ON TABLE public.paystack_refund_webhook_event_conflicts
 -- human identity.
 -- ---------------------------------------------------------------------------
 ALTER TABLE public.payment_refund_attempt_events
-  ADD COLUMN actor_type text NOT NULL DEFAULT 'service'
-    CHECK (actor_type IN ('system','service','webhook','reviewer','reconciliation_operator')),
+  ADD COLUMN actor_type text,
   ADD COLUMN actor_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   ADD COLUMN operation text NOT NULL DEFAULT 'legacy_database_trigger',
   ADD COLUMN correlation_id text,
   ADD COLUMN evidence_reference text;
+
+-- Existing events predate explicit actor attribution.
+-- Preserve that uncertainty instead of falsely assigning them to service.
+UPDATE public.payment_refund_attempt_events
+SET actor_type = 'legacy'
+WHERE actor_type IS NULL;
+
+ALTER TABLE public.payment_refund_attempt_events
+  ALTER COLUMN actor_type SET NOT NULL;
+
+ALTER TABLE public.payment_refund_attempt_events
+  ADD CONSTRAINT payment_refund_attempt_events_actor_type_check
+  CHECK (
+    actor_type IN (
+      'legacy',
+      'system',
+      'service',
+      'webhook',
+      'reviewer',
+      'reconciliation_operator'
+    )
+  );
 
 CREATE OR REPLACE FUNCTION public.record_payment_refund_attempt_event()
 RETURNS trigger
@@ -152,7 +180,44 @@ BEGIN
   v_evidence_reference := NULLIF(pg_catalog.current_setting('trainr.refund_evidence_reference', true), '');
 
   IF v_actor_type IS NULL OR v_operation IS NULL THEN
-    RAISE EXCEPTION 'Refund attempt event attribution context is missing.' USING ERRCODE='55000';
+    RAISE EXCEPTION
+      'Refund attempt event attribution context is missing.'
+      USING ERRCODE = '55000';
+  END IF;
+
+  -- Only actor types backed by currently implemented mutation RPCs
+  -- may create new attempt events.
+  IF v_actor_type NOT IN ('service', 'webhook') THEN
+    RAISE EXCEPTION
+      'Unsupported actor type for refund attempt mutation: %', v_actor_type
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- Service and webhook events must not claim a human profile identity.
+  IF v_actor_type IN ('service', 'webhook')
+     AND v_actor_id IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Service and webhook actors must not provide a human actor ID.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- Bind each actor type to its explicitly approved operations.
+  IF v_actor_type = 'service'
+     AND v_operation NOT IN (
+       'create_payment_refund_attempt',
+       'claim_payment_refund_attempt',
+       'record_payment_refund_attempt_outcome'
+     ) THEN
+    RAISE EXCEPTION
+      'Unsupported service refund operation: %', v_operation
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF v_actor_type = 'webhook'
+     AND v_operation <> 'process_paystack_refund_webhook_event' THEN
+    RAISE EXCEPTION
+      'Unsupported webhook refund operation: %', v_operation
+      USING ERRCODE = '42501';
   END IF;
 
   IF TG_OP = 'INSERT' THEN
@@ -207,23 +272,18 @@ DECLARE
   v_parent_currency text;
   v_parent_provider text;
   v_parent_status text;
-  v_parent_legacy boolean;
-  v_parent_request_id uuid;
   v_next_attempt_number integer;
 BEGIN
   IF TG_OP='INSERT' THEN
     SELECT refund.refund_amount, refund.currency, refund.provider,
-           refund.refund_status, refund.legacy_request_only, refund.refund_request_id
+           refund.refund_status
       INTO v_parent_amount, v_parent_currency, v_parent_provider,
-           v_parent_status, v_parent_legacy, v_parent_request_id
+           v_parent_status
     FROM public.payment_refunds refund
     WHERE refund.id=NEW.refund_id FOR UPDATE;
 
     IF NOT FOUND THEN RAISE EXCEPTION 'Parent refund does not exist.'; END IF;
-    IF v_parent_legacy IS DISTINCT FROM false OR v_parent_request_id IS NULL THEN
-      RAISE EXCEPTION 'Legacy or request-only refunds cannot have provider attempts.';
-    END IF;
-    IF v_parent_status IS DISTINCT FROM 'awaiting_integration' THEN
+IF v_parent_status IS DISTINCT FROM 'awaiting_integration' THEN
       RAISE EXCEPTION 'Parent refund must be awaiting integration.';
     END IF;
     IF v_parent_provider IS DISTINCT FROM 'paystack'
@@ -266,6 +326,36 @@ BEGIN
   END IF;
   IF OLD.failure_confirmed_at IS NOT NULL AND NEW.failure_confirmed_at IS DISTINCT FROM OLD.failure_confirmed_at THEN
     RAISE EXCEPTION 'Failure confirmation timestamp is immutable.';
+  END IF;
+
+  -- Preserve Day 2 first-assignment protections.
+  IF OLD.provider_reference IS NULL
+     AND NEW.provider_reference IS NOT NULL
+     AND NEW.attempt_status NOT IN ('submitting','processing') THEN
+    RAISE EXCEPTION
+      'Provider reference can only be assigned during submission or processing.';
+  END IF;
+
+  IF OLD.transaction_reference IS NULL
+     AND NEW.transaction_reference IS NOT NULL
+     AND NEW.attempt_status NOT IN ('submitting','processing','succeeded') THEN
+    RAISE EXCEPTION
+      'Transaction reference can only be assigned during submission, processing or verified success.';
+  END IF;
+
+  IF OLD.failure_confirmed_at IS NULL
+     AND NEW.failure_confirmed_at IS NOT NULL
+     AND NEW.attempt_status IS DISTINCT FROM 'failed' THEN
+    RAISE EXCEPTION
+      'Failure timestamp can only be assigned on definitive failure.';
+  END IF;
+
+  IF OLD.submitted_at IS NULL
+     AND NEW.submitted_at IS NOT NULL
+     AND NEW.attempt_status NOT IN (
+       'submitting','processing','failed','reconciliation_required'
+     ) THEN
+    RAISE EXCEPTION 'Invalid submission timestamp assignment.';
   END IF;
   IF NEW.attempt_status IS DISTINCT FROM OLD.attempt_status AND NOT (
     (OLD.attempt_status='queued' AND NEW.attempt_status='submitting') OR
@@ -322,25 +412,20 @@ DECLARE
   v_refund public.payment_refunds%ROWTYPE;
   v_payment public.booking_payments%ROWTYPE;
   v_attempt public.payment_refund_attempts%ROWTYPE;
-  v_request public.refund_requests%ROWTYPE;
 BEGIN
   PERFORM public.assert_trainr_refund_service_role();
   SELECT * INTO v_refund FROM public.payment_refunds WHERE id=p_refund_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Refund not found.' USING ERRCODE='P0002'; END IF;
-  IF v_refund.legacy_request_only IS DISTINCT FROM false
-     OR v_refund.refund_status IS DISTINCT FROM 'awaiting_integration'
-     OR v_refund.refund_request_id IS NULL OR v_refund.provider IS DISTINCT FROM 'paystack' THEN
-    RAISE EXCEPTION 'Refund is not eligible for a provider attempt.' USING ERRCODE='23514';
+  IF v_refund.refund_status IS DISTINCT FROM 'awaiting_integration'
+     OR v_refund.provider IS DISTINCT FROM 'paystack' THEN
+    RAISE EXCEPTION 'Refund is not eligible for a provider attempt.'
+      USING ERRCODE='23514';
   END IF;
-  SELECT * INTO v_request FROM public.refund_requests
-    WHERE id=v_refund.refund_request_id FOR UPDATE;
-  IF NOT FOUND OR v_request.request_status IS DISTINCT FROM 'approved'
-     OR v_request.payment_refund_id IS DISTINCT FROM v_refund.id THEN
-    RAISE EXCEPTION 'Refund request is not approved and correctly linked.' USING ERRCODE='23514';
-  END IF;
+
   SELECT * INTO v_payment FROM public.booking_payments
     WHERE id=v_refund.payment_id AND booking_id=v_refund.booking_id FOR UPDATE;
   IF NOT FOUND OR v_payment.status IS DISTINCT FROM 'successful'
+     OR v_payment.initialization_status IS DISTINCT FROM 'initialized'
      OR v_payment.superseded_by IS NOT NULL OR v_payment.provider IS DISTINCT FROM 'paystack'
      OR v_payment.currency IS DISTINCT FROM v_refund.currency
      OR v_payment.provider_reference IS NULL OR btrim(v_payment.provider_reference)=''
@@ -352,6 +437,15 @@ BEGIN
     WHERE refund_id=v_refund.id AND attempt_status IN ('queued','submitting','processing','reconciliation_required')
     ORDER BY attempt_number DESC LIMIT 1;
   IF FOUND THEN
+    IF v_attempt.refund_id IS DISTINCT FROM v_refund.id
+       OR v_attempt.provider IS DISTINCT FROM v_refund.provider
+       OR v_attempt.amount IS DISTINCT FROM v_refund.refund_amount
+       OR v_attempt.currency IS DISTINCT FROM v_refund.currency THEN
+      RAISE EXCEPTION
+        'Existing attempt does not match its parent refund.'
+        USING ERRCODE = '23514';
+    END IF;
+
     RETURN jsonb_build_object('attempt_id',v_attempt.id,'attempt_number',v_attempt.attempt_number,
       'refund_id',v_refund.id,'attempt_status',v_attempt.attempt_status,
       'provider_reference',v_attempt.provider_reference,
@@ -365,7 +459,10 @@ BEGIN
     RAISE EXCEPTION 'A new attempt requires an explicit, separately authorised retry decision.' USING ERRCODE='42501';
   END IF;
   PERFORM pg_catalog.set_config('trainr.refund_actor_type','service',true);
+  PERFORM pg_catalog.set_config('trainr.refund_actor_id','',true);
   PERFORM pg_catalog.set_config('trainr.refund_operation','create_payment_refund_attempt',true);
+  PERFORM pg_catalog.set_config('trainr.refund_correlation_id',p_refund_id::text,true);
+  PERFORM pg_catalog.set_config('trainr.refund_evidence_reference','',true);
   INSERT INTO public.payment_refund_attempts(refund_id,attempt_number,provider,amount,currency)
   SELECT v_refund.id, COALESCE(max(attempt_number),0)+1, v_refund.provider, v_refund.refund_amount, v_refund.currency
     FROM public.payment_refund_attempts WHERE refund_id=v_refund.id
@@ -398,7 +495,7 @@ BEGIN
   SELECT * INTO v_refund
   FROM public.payment_refunds
   WHERE id=p_refund_id
-  FOR UPDATE;
+  ;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Refund not found.' USING ERRCODE='P0002';
@@ -409,7 +506,7 @@ BEGIN
   WHERE refund_id=v_refund.id
   ORDER BY attempt_number DESC
   LIMIT 1
-  FOR UPDATE;
+  ;
 
   IF NOT FOUND THEN
     RETURN NULL;
@@ -443,44 +540,133 @@ CREATE OR REPLACE FUNCTION public.claim_payment_refund_attempt(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
 DECLARE
+  v_refund_id uuid;
   v_refund public.payment_refunds%ROWTYPE;
   v_attempt public.payment_refund_attempts%ROWTYPE;
   v_payment public.booking_payments%ROWTYPE;
+  v_rows integer;
 BEGIN
   PERFORM public.assert_trainr_refund_service_role();
-  SELECT r.* INTO v_refund FROM public.payment_refunds r
-    JOIN public.payment_refund_attempts a ON a.refund_id=r.id WHERE a.id=p_attempt_id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Attempt not found.' USING ERRCODE='P0002'; END IF;
-  SELECT * INTO v_refund FROM public.payment_refunds WHERE id=v_refund.id FOR UPDATE;
-  SELECT * INTO v_attempt FROM public.payment_refund_attempts WHERE id=p_attempt_id FOR UPDATE;
-  SELECT * INTO v_payment FROM public.booking_payments WHERE id=v_refund.payment_id FOR SHARE;
-  IF v_attempt.attempt_status='submitting'
-     AND v_attempt.provider_reference=p_provider_reference
-     AND v_attempt.transaction_reference=p_transaction_reference THEN
+
+  SELECT a.refund_id INTO v_refund_id
+  FROM public.payment_refund_attempts a
+  WHERE a.id = p_attempt_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Attempt not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Consistent lock order: parent refund, attempt, then original payment.
+  SELECT * INTO v_refund
+  FROM public.payment_refunds
+  WHERE id = v_refund_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Parent refund not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT * INTO v_attempt
+  FROM public.payment_refund_attempts
+  WHERE id = p_attempt_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Attempt not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT * INTO v_payment
+  FROM public.booking_payments
+  WHERE id = v_refund.payment_id
+    AND booking_id = v_refund.booking_id
+  FOR SHARE;
+
+  IF NOT FOUND
+     OR v_refund.provider IS DISTINCT FROM 'paystack'
+     OR v_attempt.refund_id IS DISTINCT FROM v_refund.id
+     OR v_attempt.provider IS DISTINCT FROM v_refund.provider
+     OR v_attempt.amount IS DISTINCT FROM v_refund.refund_amount
+     OR v_attempt.currency IS DISTINCT FROM v_refund.currency
+     OR p_transaction_reference IS DISTINCT FROM v_payment.provider_reference
+     OR v_payment.status IS DISTINCT FROM 'successful'
+     OR v_payment.initialization_status IS DISTINCT FROM 'initialized'
+     OR v_payment.provider IS DISTINCT FROM 'paystack'
+     OR v_payment.superseded_by IS NOT NULL
+     OR v_payment.currency IS DISTINCT FROM v_refund.currency
+     OR v_payment.amount IS DISTINCT FROM v_refund.original_amount
+     OR v_payment.provider_reference IS NULL
+     OR btrim(v_payment.provider_reference) = '' THEN
+    RAISE EXCEPTION
+      'Attempt, parent refund or original payment relationship is invalid.'
+      USING ERRCODE = '23514';
+  END IF;
+
+  -- An identical claim is acknowledged but must never authorise another POST.
+  IF v_attempt.attempt_status = 'submitting'
+     AND v_attempt.provider_reference = p_provider_reference
+     AND v_attempt.transaction_reference = p_transaction_reference
+     AND v_refund.refund_status = 'processing' THEN
     RETURN jsonb_build_object(
-      'attempt_id',v_attempt.id,'claimed',true,'duplicate',true,'submit_allowed',false
+      'attempt_id',v_attempt.id,
+      'claimed',true,
+      'duplicate',true,
+      'submit_allowed',false
     );
   END IF;
+
   IF v_attempt.attempt_status IS DISTINCT FROM 'queued'
      OR v_refund.refund_status IS DISTINCT FROM 'awaiting_integration'
-     OR v_payment.status IS DISTINCT FROM 'successful'
-     OR v_payment.superseded_by IS NOT NULL
      OR v_payment.provider_reference IS DISTINCT FROM p_transaction_reference
-     OR p_transaction_reference IS NULL OR btrim(p_transaction_reference)=''
-     OR p_provider_reference IS NULL OR length(btrim(p_provider_reference)) NOT BETWEEN 8 AND 64
+     OR p_transaction_reference IS NULL
+     OR btrim(p_transaction_reference) = ''
+     OR p_provider_reference IS NULL
+     OR length(btrim(p_provider_reference)) NOT BETWEEN 8 AND 64
      OR p_provider_reference !~ '^[A-Za-z0-9_-]+$' THEN
-    RAISE EXCEPTION 'Attempt claim validation failed.' USING ERRCODE='23514';
+    RAISE EXCEPTION
+      'Attempt claim validation failed.'
+      USING ERRCODE = '23514';
   END IF;
+
   PERFORM pg_catalog.set_config('trainr.refund_actor_type','service',true);
+  PERFORM pg_catalog.set_config('trainr.refund_actor_id','',true);
   PERFORM pg_catalog.set_config('trainr.refund_operation','claim_payment_refund_attempt',true);
   PERFORM pg_catalog.set_config('trainr.refund_correlation_id',p_provider_reference,true);
-  UPDATE public.payment_refund_attempts SET provider_reference=p_provider_reference,
-    transaction_reference=p_transaction_reference, submitted_at=pg_catalog.statement_timestamp(),
-    attempt_status='submitting' WHERE id=p_attempt_id;
-  UPDATE public.payment_refunds SET refund_status='processing'
-    WHERE id=v_refund.id AND refund_status='awaiting_integration';
+  PERFORM pg_catalog.set_config('trainr.refund_evidence_reference','',true);
+
+  UPDATE public.payment_refund_attempts
+  SET provider_reference = p_provider_reference,
+      transaction_reference = p_transaction_reference,
+      submitted_at = pg_catalog.statement_timestamp(),
+      attempt_status = 'submitting'
+  WHERE id = p_attempt_id
+    AND attempt_status = 'queued';
+
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+
+  IF v_rows <> 1 THEN
+    RAISE EXCEPTION
+      'Expected exactly one queued attempt claim; affected rows: %', v_rows
+      USING ERRCODE = '55000';
+  END IF;
+
+  UPDATE public.payment_refunds
+  SET refund_status = 'processing'
+  WHERE id = v_refund.id
+    AND refund_status = 'awaiting_integration';
+
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+
+  IF v_rows <> 1 THEN
+    RAISE EXCEPTION
+      'Expected exactly one parent refund transition; affected rows: %', v_rows
+      USING ERRCODE = '55000';
+  END IF;
+
   RETURN jsonb_build_object(
-    'attempt_id',p_attempt_id,'claimed',true,'duplicate',false,'submit_allowed',true
+    'attempt_id',p_attempt_id,
+    'claimed',true,
+    'duplicate',false,
+    'submit_allowed',true
   );
 END;
 $function$;
@@ -490,100 +676,163 @@ GRANT EXECUTE ON FUNCTION public.claim_payment_refund_attempt(uuid,text,text) TO
 
 CREATE OR REPLACE FUNCTION public.record_payment_refund_attempt_outcome(
   p_attempt_id uuid, p_provider_reference text, p_transaction_reference text,
-  p_provider_status text, p_amount_kobo bigint, p_currency text, p_correlation_id text DEFAULT NULL
+  p_provider_status text, p_amount_kobo bigint, p_currency text,
+  p_correlation_id text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
 DECLARE
+  v_refund_id uuid;
   v_refund public.payment_refunds%ROWTYPE;
   v_attempt public.payment_refund_attempts%ROWTYPE;
   v_target text;
+  v_amount_minor numeric;
   v_expected_kobo bigint;
   v_rows integer;
 BEGIN
   PERFORM public.assert_trainr_refund_service_role();
-  SELECT r.* INTO v_refund FROM public.payment_refunds r
-    JOIN public.payment_refund_attempts a ON a.refund_id=r.id WHERE a.id=p_attempt_id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Attempt not found.' USING ERRCODE='P0002'; END IF;
-  SELECT * INTO v_refund FROM public.payment_refunds WHERE id=v_refund.id FOR UPDATE;
-  SELECT * INTO v_attempt FROM public.payment_refund_attempts WHERE id=p_attempt_id FOR UPDATE;
-  IF v_attempt.amount*100 <> trunc(v_attempt.amount*100) THEN
-    RAISE EXCEPTION 'Attempt amount is not an exact minor-unit amount.' USING ERRCODE='23514';
+
+  SELECT a.refund_id INTO v_refund_id
+  FROM public.payment_refund_attempts a
+  WHERE a.id = p_attempt_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Attempt not found.' USING ERRCODE = 'P0002';
   END IF;
-  v_expected_kobo := (v_attempt.amount*100)::bigint;
+
+  -- Parent first, then attempt.
+  SELECT * INTO v_refund
+  FROM public.payment_refunds
+  WHERE id = v_refund_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Parent refund not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT * INTO v_attempt
+  FROM public.payment_refund_attempts
+  WHERE id = p_attempt_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Attempt not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_refund.provider IS DISTINCT FROM 'paystack'
+     OR v_attempt.refund_id IS DISTINCT FROM v_refund.id
+     OR v_attempt.provider IS DISTINCT FROM v_refund.provider
+     OR v_attempt.amount IS DISTINCT FROM v_refund.refund_amount
+     OR v_attempt.currency IS DISTINCT FROM v_refund.currency THEN
+    RAISE EXCEPTION
+      'Attempt does not match its parent refund.'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF p_provider_reference IS NULL OR btrim(p_provider_reference) = ''
+     OR p_transaction_reference IS NULL OR btrim(p_transaction_reference) = ''
+     OR p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$'
+     OR p_amount_kobo IS NULL OR p_amount_kobo <= 0
+     OR p_provider_status IS NULL OR btrim(p_provider_status) = '' THEN
+    RAISE EXCEPTION
+      'Provider outcome evidence contains missing or invalid fields.'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_amount_minor := v_attempt.amount * 100;
+
+  IF v_amount_minor IS NULL
+     OR v_amount_minor <= 0
+     OR v_amount_minor <> trunc(v_amount_minor)
+     OR v_amount_minor > 9223372036854775807::numeric THEN
+    RAISE EXCEPTION
+      'Attempt amount cannot be represented safely in provider minor units.'
+      USING ERRCODE = '23514';
+  END IF;
+
+  v_expected_kobo := v_amount_minor::bigint;
+
   IF v_attempt.provider_reference IS DISTINCT FROM p_provider_reference
      OR v_attempt.transaction_reference IS DISTINCT FROM p_transaction_reference
      OR p_amount_kobo IS DISTINCT FROM v_expected_kobo
-     OR p_currency IS DISTINCT FROM v_attempt.currency THEN
-    RAISE EXCEPTION 'Provider outcome evidence does not match the attempt.' USING ERRCODE='23514';
+     OR p_currency IS DISTINCT FROM v_attempt.currency
+     OR p_currency IS DISTINCT FROM v_refund.currency THEN
+    RAISE EXCEPTION
+      'Provider outcome evidence does not match the attempt and parent refund.'
+      USING ERRCODE = '23514';
   END IF;
+
   v_target := CASE p_provider_status
     WHEN 'pending' THEN 'processing'
     WHEN 'processing' THEN 'processing'
     WHEN 'processed' THEN 'succeeded'
     WHEN 'failed' THEN 'failed'
     WHEN 'needs-attention' THEN 'reconciliation_required'
-    ELSE 'reconciliation_required' END;
-  -- Only fully resolved attempt and parent-refund combinations
-  -- qualify for idempotent duplicate acknowledgement.
-  IF v_attempt.attempt_status IN (
-    'succeeded',
-    'failed',
-    'reconciliation_required'
-  ) THEN
+    ELSE 'reconciliation_required'
+  END;
 
+  -- Acknowledge only exact, already-resolved duplicate outcomes.
+  IF v_attempt.attempt_status IN (
+    'succeeded','failed','reconciliation_required'
+  ) THEN
     IF v_attempt.attempt_status = 'succeeded'
        AND v_target = 'succeeded'
        AND v_attempt.provider_status = 'processed'
        AND v_refund.refund_status = 'completed' THEN
-
       RETURN jsonb_build_object(
-        'attempt_id', p_attempt_id,
-        'attempt_status', v_attempt.attempt_status,
-        'duplicate', true
+        'attempt_id',p_attempt_id,
+        'attempt_status',v_attempt.attempt_status,
+        'duplicate',true
       );
-
     ELSIF v_attempt.attempt_status = 'failed'
-          AND v_target = 'failed'
-          AND v_attempt.provider_status = 'failed'
-          AND v_refund.refund_status = 'failed' THEN
-
+       AND v_target = 'failed'
+       AND v_attempt.provider_status = 'failed'
+       AND v_refund.refund_status = 'failed' THEN
       RETURN jsonb_build_object(
-        'attempt_id', p_attempt_id,
-        'attempt_status', v_attempt.attempt_status,
-        'duplicate', true
+        'attempt_id',p_attempt_id,
+        'attempt_status',v_attempt.attempt_status,
+        'duplicate',true
       );
-
     ELSE
       RAISE EXCEPTION
-        'Attempt or parent refund state conflicts with incoming provider evidence; reconciliation is required.'
+        'Attempt or parent refund conflicts with incoming provider evidence; reconciliation is required.'
         USING ERRCODE = '55000';
     END IF;
-
   END IF;
 
-  IF v_refund.refund_status IS DISTINCT FROM 'processing' THEN
-    RAISE EXCEPTION 'Parent refund is not in processing state; reconciliation is required.' USING ERRCODE='55000';
+  IF v_attempt.attempt_status NOT IN ('submitting','processing')
+     OR v_refund.refund_status IS DISTINCT FROM 'processing' THEN
+    RAISE EXCEPTION
+      'Attempt or parent refund is not in a state eligible for outcome processing.'
+      USING ERRCODE = '55000';
   END IF;
+
   PERFORM pg_catalog.set_config('trainr.refund_actor_type','service',true);
+  PERFORM pg_catalog.set_config('trainr.refund_actor_id','',true);
   PERFORM pg_catalog.set_config('trainr.refund_operation','record_payment_refund_attempt_outcome',true);
-  PERFORM pg_catalog.set_config('trainr.refund_correlation_id',p_correlation_id,true);
+  PERFORM pg_catalog.set_config(
+    'trainr.refund_correlation_id',
+    COALESCE(NULLIF(p_correlation_id,''),p_attempt_id::text),true
+  );
+  PERFORM pg_catalog.set_config(
+    'trainr.refund_evidence_reference',p_provider_reference,true
+  );
+
   UPDATE public.payment_refund_attempts
   SET provider_status = p_provider_status,
       attempt_status = v_target
-  WHERE id = p_attempt_id;
+  WHERE id = p_attempt_id
+    AND attempt_status IN ('submitting','processing');
 
   GET DIAGNOSTICS v_rows = ROW_COUNT;
 
   IF v_rows <> 1 THEN
     RAISE EXCEPTION
-      'Expected exactly one refund attempt update; affected rows: %',
-      v_rows
+      'Expected exactly one refund attempt update; affected rows: %', v_rows
       USING ERRCODE = '55000';
   END IF;
 
   IF v_target = 'succeeded' THEN
-
     UPDATE public.payment_refunds
     SET refund_status = 'completed'
     WHERE id = v_refund.id
@@ -593,13 +842,11 @@ BEGIN
 
     IF v_rows <> 1 THEN
       RAISE EXCEPTION
-        'Expected exactly one parent refund completion; affected rows: %',
-        v_rows
+        'Expected exactly one parent refund completion; affected rows: %', v_rows
         USING ERRCODE = '55000';
     END IF;
 
   ELSIF v_target = 'failed' THEN
-
     UPDATE public.payment_refunds
     SET refund_status = 'failed'
     WHERE id = v_refund.id
@@ -609,13 +856,16 @@ BEGIN
 
     IF v_rows <> 1 THEN
       RAISE EXCEPTION
-        'Expected exactly one parent refund failure update; affected rows: %',
-        v_rows
+        'Expected exactly one parent refund failure; affected rows: %', v_rows
         USING ERRCODE = '55000';
     END IF;
-
   END IF;
-  RETURN jsonb_build_object('attempt_id',p_attempt_id,'attempt_status',v_target,'duplicate',false);
+
+  RETURN jsonb_build_object(
+    'attempt_id',p_attempt_id,
+    'attempt_status',v_target,
+    'duplicate',false
+  );
 END;
 $function$;
 ALTER FUNCTION public.record_payment_refund_attempt_outcome(uuid,text,text,text,bigint,text,text) OWNER TO postgres;
@@ -678,18 +928,28 @@ BEGIN
 
   IF v_event.payload_hash IS DISTINCT FROM p_payload_hash THEN
     INSERT INTO public.paystack_refund_webhook_event_conflicts(
-      event_id,received_payload_hash,received_raw_payload,received_provider_event_id
-    ) VALUES (v_event.id,p_payload_hash,p_raw_payload,p_provider_event_id);
+      event_id,
+      received_payload_hash,
+      received_raw_payload,
+      received_provider_event_id
+    ) VALUES (
+      v_event.id,
+      p_payload_hash,
+      p_raw_payload,
+      p_provider_event_id
+    )
+    ON CONFLICT (event_id, received_payload_hash) DO NOTHING;
 
-    UPDATE public.paystack_refund_webhook_events
-    SET processing_status='reconciliation_required',
-        error_message='Same event key received with a different payload fingerprint.',
-        processed_at=pg_catalog.statement_timestamp()
-    WHERE id=v_event.id;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
 
+    -- Preserve the original delivery's processing outcome and evidence.
     RETURN jsonb_build_object(
-      'event_status','reconciliation_required','duplicate',false,
-      'message','Conflicting webhook delivery preserved for reconciliation.'
+      'event_status', 'reconciliation_required',
+      'original_event_status', v_event.processing_status,
+      'conflict_status', 'open',
+      'conflict_recorded', v_rows = 1,
+      'duplicate_conflict', v_rows = 0,
+      'message', 'Conflicting webhook delivery preserved for reconciliation.'
     );
   END IF;
 
@@ -765,7 +1025,32 @@ BEGIN
   WHERE id=v_attempt.id
   FOR UPDATE;
 
-  IF v_attempt.amount IS NULL OR v_attempt.amount*100 <> trunc(v_attempt.amount*100) THEN
+  IF v_refund.id IS NULL
+     OR v_attempt.refund_id IS DISTINCT FROM v_refund.id
+     OR v_attempt.provider_reference IS DISTINCT FROM p_refund_reference
+     OR v_refund.provider IS DISTINCT FROM 'paystack'
+     OR v_attempt.provider IS DISTINCT FROM 'paystack'
+     OR v_attempt.amount IS DISTINCT FROM v_refund.refund_amount
+     OR v_attempt.currency IS DISTINCT FROM v_refund.currency THEN
+    UPDATE public.paystack_refund_webhook_events
+    SET processing_status='reconciliation_required',
+        attempt_id=v_attempt.id,
+        refund_id=v_refund.id,
+        processed_at=pg_catalog.statement_timestamp(),
+        error_message='Attempt and parent refund relationship or financial fields do not match.'
+    WHERE id=v_event.id;
+
+    RETURN jsonb_build_object(
+      'event_status','reconciliation_required',
+      'duplicate',false,
+      'message','Attempt and parent refund relationship is inconsistent.'
+    );
+  END IF;
+
+  IF v_attempt.amount IS NULL
+     OR v_attempt.amount <= 0
+     OR v_attempt.amount*100 <> trunc(v_attempt.amount*100)
+     OR v_attempt.amount*100 > 9223372036854775807::numeric THEN
     UPDATE public.paystack_refund_webhook_events
     SET processing_status='reconciliation_required',
         attempt_id=v_attempt.id,refund_id=v_refund.id,
@@ -782,7 +1067,8 @@ BEGIN
   v_expected_kobo := (v_attempt.amount*100)::bigint;
   IF v_attempt.transaction_reference IS DISTINCT FROM p_transaction_reference
      OR v_expected_kobo IS DISTINCT FROM p_amount_kobo
-     OR v_attempt.currency IS DISTINCT FROM p_currency THEN
+     OR v_attempt.currency IS DISTINCT FROM p_currency
+     OR v_refund.currency IS DISTINCT FROM p_currency THEN
     UPDATE public.paystack_refund_webhook_events
     SET processing_status='reconciliation_required',
         attempt_id=v_attempt.id,refund_id=v_refund.id,
@@ -810,17 +1096,18 @@ BEGIN
     );
   END IF;
 
-  IF v_attempt.attempt_status IN ('succeeded','failed','reconciliation_required') THEN
+  IF v_attempt.attempt_status NOT IN ('submitting','processing') THEN
     UPDATE public.paystack_refund_webhook_events
     SET processing_status='reconciliation_required',
         attempt_id=v_attempt.id,refund_id=v_refund.id,
         processed_at=pg_catalog.statement_timestamp(),
-        error_message='Late or conflicting event for terminal/unresolved attempt.'
+        error_message='Webhook received for an attempt state that cannot be advanced automatically.'
     WHERE id=v_event.id;
 
     RETURN jsonb_build_object(
-      'event_status','reconciliation_required','duplicate',false,
-      'message','Late or conflicting event retained for reconciliation.'
+      'event_status','reconciliation_required',
+      'duplicate',false,
+      'message','Webhook retained for reconciliation because the attempt is not submitting or processing.'
     );
   END IF;
 
@@ -834,6 +1121,7 @@ BEGIN
   END;
 
   PERFORM pg_catalog.set_config('trainr.refund_actor_type','webhook',true);
+  PERFORM pg_catalog.set_config('trainr.refund_actor_id','',true);
   PERFORM pg_catalog.set_config('trainr.refund_operation','process_paystack_refund_webhook_event',true);
   PERFORM pg_catalog.set_config('trainr.refund_correlation_id',p_event_key,true);
   PERFORM pg_catalog.set_config('trainr.refund_evidence_reference',p_refund_reference,true);
@@ -898,6 +1186,15 @@ BEGIN
       END
   WHERE id=v_event.id;
 
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+
+  IF v_rows <> 1 THEN
+    RAISE EXCEPTION
+      'Expected exactly one webhook event update; affected rows: %',
+      v_rows
+      USING ERRCODE = '55000';
+  END IF;
+
   RETURN jsonb_build_object(
     'event_status',v_event_status,'duplicate',false,
     'attempt_id',v_attempt.id,'refund_id',v_refund.id
@@ -913,8 +1210,8 @@ GRANT EXECUTE ON FUNCTION public.process_paystack_refund_webhook_event(text,text
 
 -- ---------------------------------------------------------------------------
 -- 6. Restrict direct access to webhook storage; the RPC owns all writes.
--- Do not change payment_refunds or refund_requests table grants in this draft:
--- the deployed Edge Function consumer inventory is not yet verified.
+-- Do not change payment_refunds or booking_payments table grants in this
+-- draft. The deployed Edge Function consumer inventory is not yet verified.
 -- ---------------------------------------------------------------------------
 REVOKE ALL ON TABLE public.paystack_refund_webhook_events
   FROM PUBLIC, anon, authenticated, service_role;
@@ -978,10 +1275,25 @@ BEGIN
       FROM pg_catalog.aclexplode(
         COALESCE(v_proc.proacl, pg_catalog.acldefault('f', v_proc.proowner))
       ) AS acl
-      WHERE acl.grantee = 0
-        AND acl.privilege_type = 'EXECUTE'
+      WHERE acl.privilege_type = 'EXECUTE'
+        AND (
+          acl.grantee NOT IN (
+            v_proc.proowner,
+            (SELECT oid FROM pg_catalog.pg_roles
+             WHERE rolname = 'service_role')
+          )
+          OR (
+            acl.grantee = (
+              SELECT oid FROM pg_catalog.pg_roles
+              WHERE rolname = 'service_role'
+            )
+            AND acl.is_grantable
+          )
+        )
     ) THEN
-      RAISE EXCEPTION 'PUBLIC retains EXECUTE on %', v_item.signature;
+      RAISE EXCEPTION
+        'Unexpected EXECUTE grant or grant option on %',
+        v_item.signature;
     END IF;
 
     IF v_item.signature <> 'public.assert_trainr_refund_service_role()'
@@ -1021,9 +1333,11 @@ BEGIN
       ) AS acl
       WHERE n.nspname = 'public'
         AND c.relname = pg_catalog.split_part(v_table, '.', 2)
-        AND acl.grantee = 0
+        AND acl.grantee <> c.relowner
     ) THEN
-      RAISE EXCEPTION 'PUBLIC retains direct table privileges on %', v_table;
+      RAISE EXCEPTION
+        'Unexpected direct table grant to a non-owner role on %',
+        v_table;
     END IF;
 
     FOREACH v_role IN ARRAY ARRAY[
@@ -1086,10 +1400,11 @@ BEGIN
       FROM pg_catalog.aclexplode(
         COALESCE(v_proc.proacl, pg_catalog.acldefault('f', v_proc.proowner))
       ) AS acl
-      WHERE acl.grantee = 0
-        AND acl.privilege_type = 'EXECUTE'
+      WHERE acl.privilege_type = 'EXECUTE'
+        AND acl.grantee <> v_proc.proowner
     ) THEN
-      RAISE EXCEPTION 'PUBLIC retains EXECUTE on trigger function: %',
+      RAISE EXCEPTION
+        'Unexpected EXECUTE grant to a non-owner role on trigger function: %',
         v_item.signature;
     END IF;
   END LOOP;

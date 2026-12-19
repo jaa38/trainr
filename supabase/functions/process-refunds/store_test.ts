@@ -127,7 +127,7 @@ const attempt = {
   transaction_reference: "paystack-transaction-reference",
 };
 
-Deno.test("listRefunds excludes legacy and non-Paystack rows", async () => {
+Deno.test("listRefunds filters by refund status and Paystack provider", async () => {
   const { admin, queries } = createMockAdmin();
   const store = createRefundStore(admin);
 
@@ -144,10 +144,6 @@ Deno.test("listRefunds excludes legacy and non-Paystack rows", async () => {
   assertHasOperation(
     queries[0].operations,
     ["eq", "refund_status", "awaiting_integration"],
-  );
-  assertHasOperation(
-    queries[0].operations,
-    ["eq", "legacy_request_only", false],
   );
   assertHasOperation(
     queries[0].operations,

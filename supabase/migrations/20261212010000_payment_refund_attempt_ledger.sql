@@ -103,9 +103,6 @@ DECLARE
     v_parent_currency text;
     v_parent_provider text;
     v_parent_status text;
-    v_parent_legacy boolean;
-    v_parent_request_id uuid;
-    v_next_attempt_number integer;
 BEGIN
     IF TG_OP = 'INSERT' THEN
 
@@ -114,28 +111,18 @@ BEGIN
             refund.refund_amount,
             refund.currency,
             refund.provider,
-            refund.refund_status,
-            refund.legacy_request_only,
-            refund.refund_request_id
+            refund.refund_status
         INTO
             v_parent_amount,
             v_parent_currency,
             v_parent_provider,
-            v_parent_status,
-            v_parent_legacy,
-            v_parent_request_id
+            v_parent_status
         FROM public.payment_refunds AS refund
         WHERE refund.id = NEW.refund_id
         FOR UPDATE;
 
         IF NOT FOUND THEN
             RAISE EXCEPTION 'Parent refund does not exist.';
-        END IF;
-
-        IF v_parent_legacy IS DISTINCT FROM false
-           OR v_parent_request_id IS NULL THEN
-            RAISE EXCEPTION
-                'Legacy or request-only refunds cannot have provider attempts.';
         END IF;
 
         IF v_parent_status IS DISTINCT FROM 'awaiting_integration' THEN
@@ -221,9 +208,13 @@ BEGIN
 
     IF OLD.transaction_reference IS NULL
        AND NEW.transaction_reference IS NOT NULL
-       AND NEW.attempt_status NOT IN ('submitting', 'processing') THEN
+       AND NEW.attempt_status NOT IN (
+           'submitting',
+           'processing',
+           'succeeded'
+       ) THEN
         RAISE EXCEPTION
-            'Transaction reference can only be assigned during submission or processing.';
+            'Transaction reference can only be assigned during submission, processing or verified success.';
     END IF;
 
     -- Failure timestamp is database-controlled and immutable once set.
@@ -248,6 +239,7 @@ BEGIN
             (OLD.attempt_status = 'submitting'
                 AND NEW.attempt_status IN (
                     'processing',
+                    'succeeded',
                     'failed',
                     'reconciliation_required'
                 ))

@@ -210,7 +210,6 @@ export function createRefundStore(
           "id,payment_id,provider,original_amount,refund_amount,currency,refund_status,updated_at",
         )
         .eq("refund_status", status)
-        .eq("legacy_request_only", false)
         .eq("provider", "paystack")
         .order("updated_at", { ascending: true })
         .limit(limit);
