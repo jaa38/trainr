@@ -484,7 +484,7 @@ Deno.test("parses all supported Paystack refund event types", async () => {
       received.transactionReference !== "trainr_payment_90001" ||
       received.reference !== null ||
       received.amountKobo !== 125000 ||
-      received.currency !== "ngn"
+      received.currency !== "NGN"
     ) {
       throw new Error(`Unexpected parsed payload for ${eventType}`);
     }
@@ -765,7 +765,7 @@ Deno.test("hashes every exact signed payload and forwards webhook evidence", asy
     received.payloadHash !== await sha256(body) ||
     received.providerEventId !== "90008" ||
     received.eventKey !== "refund.processed:90008" ||
-    received.currency !== "ngn"
+    received.currency !== "NGN"
   ) {
     throw new Error(
       "Expected exact raw payload, SHA-256, provider ID and currency evidence",

@@ -318,6 +318,14 @@ export async function handlePaystackWebhook(
 
   const eventKey = `${eventKeyPrefix}${eventIdentity}`;
 
+  // Paystack refund processing requires an uppercase ISO currency code.
+  // Keep the original signed payload and parsed currency unchanged as evidence.
+  const processingCurrency = isRefundEvent &&
+      typeof currency === "string" &&
+      /^[A-Za-z]{3}$/.test(currency)
+    ? currency.toUpperCase()
+    : currency;
+
   try {
     const processor = isRefundEvent
       ? dependencies.processRefundEvent
@@ -330,7 +338,7 @@ export async function handlePaystackWebhook(
       refundReference,
       transactionReference,
       amountKobo,
-      currency,
+      currency: processingCurrency,
       providerStatus,
       rawPayload: rawBody,
       payloadHash,
