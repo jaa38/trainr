@@ -317,3 +317,9 @@
 2026-12-19 23:08:21.015 WAT [72757] ERROR:  function public.review_booking_refund(uuid, text, text, integer) does not exist
 2026-12-19 23:08:21.015 WAT [72757] STATEMENT:  DROP FUNCTION public.review_booking_refund(uuid, text, text, integer);
 2026-12-19 23:09:28.243 WAT [48492] LOG:  checkpoint complete: wrote 1110 buffers (6.8%); 0 WAL file(s) added, 0 removed, 1 recycled; write=112.345 s, sync=0.019 s, total=112.371 s; sync files=434, longest=0.002 s, average=0.001 s; distance=6269 kB, estimate=6269 kB; lsn=0/31FA780, redo lsn=0/31412B8
+2026-12-20 23:18:37.555 WAT [48491] LOG:  received smart shutdown request
+2026-12-20 23:18:37.584 WAT [48491] LOG:  background worker "logical replication launcher" (PID 48497) exited with exit code 1
+2026-12-20 23:18:37.587 WAT [48492] LOG:  shutting down
+2026-12-20 23:18:37.588 WAT [48492] LOG:  checkpoint starting: shutdown immediate
+2026-12-20 23:18:37.621 WAT [48492] LOG:  checkpoint complete: wrote 71 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.028 s, sync=0.001 s, total=0.034 s; sync files=35, longest=0.001 s, average=0.001 s; distance=741 kB, estimate=5716 kB; lsn=0/31FA830, redo lsn=0/31FA830
+2026-12-20 23:18:37.626 WAT [48491] LOG:  database system is shut down

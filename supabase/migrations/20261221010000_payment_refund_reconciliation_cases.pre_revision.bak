@@ -1,0 +1,321 @@
+-- ============================================================================
+-- TRAINR: Payment Refund Reconciliation Cases
+-- Migration: 20261221010000
+--
+-- Day 9: Reconciliation case, evidence and event schemas.
+--
+-- LOCAL IMPLEMENTATION DRAFT — NOT APPROVED FOR EXECUTION.
+--
+-- Scope:
+--   * Reconciliation case records.
+--   * Typed links to existing refund evidence.
+--   * Append-only case activity history.
+--
+-- Explicitly out of scope:
+--   * Human reconciliation-operator authorisation.
+--   * Human case resolution RPCs.
+--   * Retry blocking and retry integration (Day 10).
+--   * Paystack webhook processing changes (Days 11–15).
+--
+-- No provider API calls.
+-- No automatic migration deployment.
+-- ============================================================================
+
+BEGIN;
+
+-- ============================================================================
+-- 1. RECONCILIATION CASES
+-- ============================================================================
+
+CREATE TABLE public.reconciliation_cases (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    case_type text NOT NULL
+        CHECK (
+            pg_catalog.length(pg_catalog.btrim(case_type))
+                BETWEEN 1 AND 80
+        ),
+
+    summary text NOT NULL
+        CHECK (
+            pg_catalog.length(pg_catalog.btrim(summary))
+                BETWEEN 1 AND 500
+        ),
+
+    description text
+        CHECK (
+            description IS NULL
+            OR pg_catalog.length(description) <= 5000
+        ),
+
+    status text NOT NULL DEFAULT 'open'
+        CHECK (
+            status IN (
+                'open',
+                'under_review',
+                'resolved',
+                'dismissed'
+            )
+        ),
+
+    status_version integer NOT NULL DEFAULT 1
+        CHECK (status_version >= 1),
+
+    opened_at timestamptz NOT NULL
+        DEFAULT transaction_timestamp(),
+
+    updated_at timestamptz NOT NULL
+        DEFAULT transaction_timestamp(),
+
+    resolved_at timestamptz,
+
+    dismissed_at timestamptz,
+
+    resolution_note text
+        CHECK (
+            resolution_note IS NULL
+            OR pg_catalog.length(resolution_note) <= 2000
+        ),
+
+    CONSTRAINT reconciliation_cases_lifecycle_check
+        CHECK (
+            (
+                status IN ('open', 'under_review')
+                AND resolved_at IS NULL
+                AND dismissed_at IS NULL
+                AND resolution_note IS NULL
+            )
+            OR
+            (
+                status = 'resolved'
+                AND resolved_at IS NOT NULL
+                AND dismissed_at IS NULL
+                AND resolution_note IS NOT NULL
+                AND pg_catalog.length(
+                    pg_catalog.btrim(resolution_note)
+                ) > 0
+            )
+            OR
+            (
+                status = 'dismissed'
+                AND dismissed_at IS NOT NULL
+                AND resolved_at IS NULL
+                AND resolution_note IS NOT NULL
+                AND pg_catalog.length(
+                    pg_catalog.btrim(resolution_note)
+                ) > 0
+            )
+        )
+);
+
+COMMENT ON TABLE public.reconciliation_cases IS
+    'Investigation records coordinating refund reconciliation. Case status is independent of refund and webhook conflict status. Human resolution remains unavailable pending an approved reconciliation-operator authorisation model.';
+
+
+-- ============================================================================
+-- 2. RECONCILIATION CASE EVIDENCE
+-- ============================================================================
+-- Each evidence link references exactly one existing source record.
+-- Original provider payloads and financial records are not duplicated.
+-- ============================================================================
+
+CREATE TABLE public.reconciliation_case_evidence (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    case_id uuid NOT NULL
+        REFERENCES public.reconciliation_cases(id)
+        ON DELETE RESTRICT,
+
+    refund_id uuid
+        REFERENCES public.payment_refunds(id)
+        ON DELETE RESTRICT,
+
+    attempt_id uuid
+        REFERENCES public.payment_refund_attempts(id)
+        ON DELETE RESTRICT,
+
+    webhook_event_id uuid
+        REFERENCES public.paystack_refund_webhook_events(id)
+        ON DELETE RESTRICT,
+
+    webhook_conflict_id uuid
+        REFERENCES public.paystack_refund_webhook_event_conflicts(id)
+        ON DELETE RESTRICT,
+
+    linked_at timestamptz NOT NULL
+        DEFAULT transaction_timestamp(),
+
+    CONSTRAINT reconciliation_case_evidence_exactly_one_source
+        CHECK (
+            pg_catalog.num_nonnulls(
+                refund_id,
+                attempt_id,
+                webhook_event_id,
+                webhook_conflict_id
+            ) = 1
+        )
+);
+
+COMMENT ON TABLE public.reconciliation_case_evidence IS
+    'Links reconciliation cases to existing refund, attempt, webhook event and webhook conflict records without duplicating source evidence. Evidence associations are append-only.';
+
+CREATE UNIQUE INDEX reconciliation_case_evidence_refund_uidx
+    ON public.reconciliation_case_evidence (case_id, refund_id)
+    WHERE refund_id IS NOT NULL;
+
+CREATE UNIQUE INDEX reconciliation_case_evidence_attempt_uidx
+    ON public.reconciliation_case_evidence (case_id, attempt_id)
+    WHERE attempt_id IS NOT NULL;
+
+CREATE UNIQUE INDEX reconciliation_case_evidence_webhook_event_uidx
+    ON public.reconciliation_case_evidence (case_id, webhook_event_id)
+    WHERE webhook_event_id IS NOT NULL;
+
+CREATE UNIQUE INDEX reconciliation_case_evidence_webhook_conflict_uidx
+    ON public.reconciliation_case_evidence (case_id, webhook_conflict_id)
+    WHERE webhook_conflict_id IS NOT NULL;
+
+CREATE INDEX reconciliation_case_evidence_case_linked_idx
+    ON public.reconciliation_case_evidence (case_id, linked_at DESC);
+
+
+-- ============================================================================
+-- 3. RECONCILIATION CASE EVENTS
+-- ============================================================================
+-- This is case-level activity history.
+-- It does not replace refund audit logs, attempt events or webhook events.
+-- ============================================================================
+
+CREATE TABLE public.reconciliation_case_events (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    event_sequence bigint GENERATED ALWAYS AS IDENTITY,
+
+    case_id uuid NOT NULL
+        REFERENCES public.reconciliation_cases(id)
+        ON DELETE RESTRICT,
+
+    evidence_id uuid
+        REFERENCES public.reconciliation_case_evidence(id)
+        ON DELETE RESTRICT,
+
+    event_type text NOT NULL
+        CHECK (
+            event_type IN (
+                'case_opened',
+                'evidence_linked',
+                'status_changed',
+                'note_added',
+                'case_resolved',
+                'case_dismissed'
+            )
+        ),
+
+    actor_type text NOT NULL
+        CHECK (
+            actor_type IN (
+                'system',
+                'service',
+                'webhook'
+            )
+        ),
+
+    operation text NOT NULL
+        CHECK (
+            pg_catalog.length(pg_catalog.btrim(operation))
+                BETWEEN 1 AND 100
+        ),
+
+    correlation_id text,
+
+    metadata jsonb NOT NULL DEFAULT '{}'::jsonb
+        CHECK (
+            pg_catalog.jsonb_typeof(metadata) = 'object'
+        ),
+
+    occurred_at timestamptz NOT NULL
+        DEFAULT transaction_timestamp(),
+
+    CONSTRAINT reconciliation_case_events_sequence_uidx
+        UNIQUE (case_id, event_sequence)
+);
+
+COMMENT ON TABLE public.reconciliation_case_events IS
+    'Append-only investigation activity history. Human actor types are intentionally excluded until a dedicated reconciliation-operator authorisation model is approved.';
+
+CREATE INDEX reconciliation_case_events_case_sequence_idx
+    ON public.reconciliation_case_events (case_id, event_sequence);
+
+CREATE INDEX reconciliation_case_events_type_occurred_idx
+    ON public.reconciliation_case_events (event_type, occurred_at DESC);
+
+
+-- ============================================================================
+-- 4. PREVENT EVIDENCE AND EVENT HISTORY MUTATION
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.prevent_reconciliation_history_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $function$
+BEGIN
+    RAISE EXCEPTION
+        'Reconciliation evidence and case event history are immutable.'
+        USING ERRCODE = '55000';
+
+    RETURN NULL;
+END;
+$function$;
+
+ALTER FUNCTION public.prevent_reconciliation_history_mutation()
+OWNER TO postgres;
+
+REVOKE ALL ON FUNCTION
+    public.prevent_reconciliation_history_mutation()
+FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER reconciliation_case_evidence_prevent_mutation
+BEFORE UPDATE OR DELETE
+ON public.reconciliation_case_evidence
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_reconciliation_history_mutation();
+
+CREATE TRIGGER reconciliation_case_events_prevent_mutation
+BEFORE UPDATE OR DELETE
+ON public.reconciliation_case_events
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_reconciliation_history_mutation();
+
+
+-- ============================================================================
+-- 5. ROW LEVEL SECURITY AND PRIVILEGES
+-- ============================================================================
+
+ALTER TABLE public.reconciliation_cases
+    ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.reconciliation_case_evidence
+    ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.reconciliation_case_events
+    ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE
+    public.reconciliation_cases,
+    public.reconciliation_case_evidence,
+    public.reconciliation_case_events
+FROM PUBLIC, anon, authenticated, service_role;
+
+-- Controlled access will be introduced through narrowly scoped,
+-- SECURITY DEFINER functions after the lifecycle and authorisation
+-- contracts have been reviewed.
+--
+-- No direct application-role table access is granted in this migration.
+
+-- ============================================================================
+-- END OF DAY 9 DRAFT
+--
+-- Deliberately no COMMIT until the complete migration has been reviewed.
+-- Do not execute or deploy this draft.
+-- ============================================================================
