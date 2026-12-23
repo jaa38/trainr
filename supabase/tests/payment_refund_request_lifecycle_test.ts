@@ -332,3 +332,18 @@ Deno.test("migration includes legacy backfill consistency assertions", () => {
     "Missing historical review linkage assertion.",
   );
 });
+
+Deno.test("migration drops the actual historical refund uniqueness constraints", () => {
+  assert(
+    /DROP CONSTRAINT payment_refunds_cancellation_id_key/i.test(sql),
+    "Migration must drop the existing cancellation uniqueness constraint.",
+  );
+  assert(
+    /DROP CONSTRAINT payment_refunds_payment_id_key/i.test(sql),
+    "Migration must drop the existing payment uniqueness constraint.",
+  );
+  assert(
+    !/DROP CONSTRAINT payment_refunds_one_per_payment/i.test(sql),
+    "Migration must not reference the nonexistent payment constraint.",
+  );
+});

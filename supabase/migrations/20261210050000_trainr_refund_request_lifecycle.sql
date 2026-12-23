@@ -372,7 +372,7 @@ WHERE rv.request_id IS NOT NULL;
 ALTER TABLE public.payment_refunds
   DROP CONSTRAINT payment_refunds_cancellation_id_key;
 ALTER TABLE public.payment_refunds
-  DROP CONSTRAINT payment_refunds_one_per_payment;
+  DROP CONSTRAINT payment_refunds_payment_id_key;
 
 CREATE UNIQUE INDEX payment_refunds_one_financial_refund_per_cancellation
   ON public.payment_refunds (cancellation_id)
